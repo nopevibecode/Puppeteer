@@ -548,6 +548,7 @@ function CreateTab_Options_Advanced(panel)
         "Experiments.Enemy",
         function()
             Puppeteer.SetEnemyTrackingEnabled(PuppeteerSettings.IsExperimentEnabled("Enemy"))
+            Puppeteer.CheckGroup()
         end)
     factory:checkbox("(SuperWoW)\nCast Icons", {"If enabled, you will see incoming casts over unit frames", 
             "This feature is highly subject to changes", "Requires SuperWoW!", "Enabled Per-Character"},
@@ -557,9 +558,23 @@ function CreateTab_Options_Advanced(panel)
                 PTHealPredict.RemoveAllCastIcons()
             end
         end)
+    factory:checkbox("(Enemy Frames)\nPvP Tracking", {"If enabled, the Enemy frames list hostile players within 60 yards, "..
+            "in or out of combat, instead of in-combat enemies", "Pets and NPCs are not listed",
+            "Enemy nameplates (V) help find players who aren't casting or fighting", "Enabled Per-Character"},
+        "Experiments.EnemyPvP",
+        function()
+            Puppeteer.SetEnemyTrackingEnabled(false)
+            Puppeteer.SetEnemyTrackingEnabled(PuppeteerSettings.IsExperimentEnabled("Enemy"))
+        end)
+    factory:checkbox("(Enemy Frames)\nAlways Show", {"If enabled, the Enemy frame group stays visible even when empty "..
+            "and ignores Hide While Solo", "Enabled Per-Character"},
+        "Experiments.EnemyAlwaysShow",
+        function()
+            Puppeteer.CheckGroup()
+        end)
 
     local scriptsLabel = CreateLabel(container, "Load & Postload Scripts")
-        :SetPoint("TOP", container, "TOP", 0, -160)
+        :SetPoint("TOP", container, "TOP", 0, -230)
         :SetFontSize(14)
 
     local loadScriptInfo = CreateLabel(container, "The Load Script runs after profiles are initialized, but before UIs are created, "..

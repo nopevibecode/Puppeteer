@@ -171,6 +171,8 @@ function SetDefaults()
             },
             ["Experiments"] = {
                 ["Enemy"] = false,
+                ["EnemyPvP"] = true,
+                ["EnemyAlwaysShow"] = true,
                 ["CastIcons"] = false
             },
             ["OptionsVersion"] = OPTIONS_VERSION

@@ -20,9 +20,121 @@ end
 or
 function() return true end
 
+-- PvP mode: track hostile players (no pets or NPCs) within 60 yds, in or out of combat.
+-- Found through nameplates, their casts, target, mouseover and combat events.
+-- Dropped when dead, past 62 yds, or not visible for 5 seconds.
+local PVP_ADD_RANGE = 60
+local PVP_DROP_RANGE = 62
+local PVP_UNSEEN_TIMEOUT = 5
+local PVP_UPDATE_INTERVAL = 0.5
+
+local pvpLastSeen = {} -- Key: GUID | Value: Last time the enemy was seen in range
+local notNameplates = {} -- WorldFrame children known not to be nameplates
+local getPreciseDistance = util.CanClientGetPreciseDistance(true) and util.GetDistanceTo or nil
+
+local function IsPvPMode()
+    return PuppeteerSettings.IsExperimentEnabled("EnemyPvP")
+end
+
+local function GetEnemyDistance(guid)
+    if getPreciseDistance then
+        return getPreciseDistance(guid)
+    end
+    return 0 -- Unknown distance: treat as in range
+end
+
+local function IsPvPCandidate(guid)
+    return guid and UnitExists(guid) and UnitIsPlayer(guid) and UnitCanAttack("player", guid)
+        and not UnitIsDeadOrGhost(guid) and UnitIsVisible(guid)
+end
+
+local function TryAddPvPEnemy(guid)
+    if not IsPvPCandidate(guid) or UnitIsCharmed("player") then
+        return
+    end
+    if GetEnemyDistance(guid) > PVP_ADD_RANGE then
+        return
+    end
+    pvpLastSeen[guid] = GetTime()
+    if not IsGuidUnitType(guid, "enemy") then
+        SetGuidUnitType(guid, "enemy")
+    end
+end
+
+-- SuperWoW returns the unit's GUID from GetName(1) on a nameplate
+local function ScanNameplates()
+    local children = {WorldFrame:GetChildren()}
+    for _, frame in ipairs(children) do
+        if not notNameplates[frame] then
+            local name = frame:GetName(1)
+            if name and string.sub(name, 1, 2) ~= "0x" then
+                notNameplates[frame] = true
+            elseif name and frame:IsVisible() then
+                TryAddPvPEnemy(name)
+            end
+        end
+    end
+end
+
+local function PvP_OnEvent()
+    local guid
+    if event == "PLAYER_TARGET_CHANGED" then
+        guid = UnitGUID("target")
+    elseif event == "UPDATE_MOUSEOVER_UNIT" then
+        guid = UnitGUID("mouseover")
+    elseif event == "UNIT_CASTEVENT" then
+        guid = arg1
+    elseif arg1 then
+        guid = UnitGUID(arg1) or arg1
+    end
+    TryAddPvPEnemy(guid)
+end
+
+local nextPvPUpdate = 0
+local function PvP_OnUpdate()
+    local time = GetTime()
+    if time < nextPvPUpdate then
+        return
+    end
+    nextPvPUpdate = time + PVP_UPDATE_INTERVAL
+
+    local enemyUnits = CustomUnitsMap["enemy"]
+    if not enemyUnits then
+        return
+    end
+    for _, unit in ipairs(enemyUnits) do
+        local guid = CustomUnitGUIDMap[unit]
+        if guid then
+            local remove = false
+            if not UnitExists(guid) or not UnitIsVisible(guid) then
+                remove = time - (pvpLastSeen[guid] or 0) > PVP_UNSEEN_TIMEOUT
+            elseif UnitIsDeadOrGhost(guid) or not UnitCanAttack("player", guid) or not UnitIsPlayer(guid) then
+                remove = true
+            elseif GetEnemyDistance(guid) > PVP_DROP_RANGE then
+                remove = true
+            else
+                pvpLastSeen[guid] = time
+            end
+            if remove then
+                SetCustomUnitGuid(unit, nil)
+                pvpLastSeen[guid] = nil
+            end
+        end
+    end
+
+    ScanNameplates()
+end
+
 local f = CreateFrame("Frame", "PTEnemyUpdater")
 
 f:SetScript("OnEvent", function()
+    if IsPvPMode() then
+        PvP_OnEvent()
+        return
+    end
+    if event == "UNIT_CASTEVENT" then
+        return
+    end
     local unit = arg1
     if event == "PLAYER_TARGET_CHANGED" then
         unit = "target"
@@ -66,6 +178,10 @@ end)
 
 local nextUpdate = GetTime() + 0.25
 local EnemyTracker_OnUpdate = function()
+    if IsPvPMode() then
+        PvP_OnUpdate()
+        return
+    end
     if GetTime() > nextUpdate then
         nextUpdate = nextUpdate + 0.25
 
@@ -98,6 +214,7 @@ function SetEnemyTrackingEnabled(trackEnemies)
         f:RegisterEvent("UNIT_FLAGS")
         f:RegisterEvent("PLAYER_TARGET_CHANGED")
         f:RegisterEvent("UPDATE_MOUSEOVER_UNIT")
+        f:RegisterEvent("UNIT_CASTEVENT")
         f:SetScript("OnUpdate", EnemyTracker_OnUpdate)
     else
         f:UnregisterAllEvents()
@@ -105,6 +222,7 @@ function SetEnemyTrackingEnabled(trackEnemies)
         for _, unit in ipairs(CustomUnitsMap["enemy"]) do
             SetCustomUnitGuid(unit, nil)
         end
+        util.ClearTable(pvpLastSeen)
     end
 end
 

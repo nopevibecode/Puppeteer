@@ -11,3 +11,6 @@ Changes in the nopevibecode fork of [OldManAlpha/Puppeteer](https://github.com/O
   - Caster classes (Mage, Warlock, Priest, Druid, Shaman, Paladin, Hunter) get a cast bar in that strip: yellow for casts, blue for channels, red when aimed at you, red flash when interrupted. Instant casts and Auto Shot are not shown.
   - Units in the Incoming distance list show neither.
   - Style options **Show Enemy Casts** and **Show Enemy Target** turn each part off.
+- Enemy frames, new experiments under Advanced (both on by default, per character):
+  - **PvP Tracking**: lists hostile players within 60 yds, in or out of combat, found through enemy nameplates, their casts, target, mouseover and combat. Pets and NPCs are left out. A player is dropped when dead, past 62 yds, or out of sight for 5 seconds.
+  - **Always Show**: the Enemy frame group stays visible when empty and ignores Hide While Solo.

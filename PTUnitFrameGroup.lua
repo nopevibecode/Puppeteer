@@ -121,6 +121,11 @@ function PTUnitFrameGroup:ShowCondition()
         return false
     end
 
+    if self.name == "Enemy" and PuppeteerSettings.IsExperimentEnabled("Enemy") 
+            and PuppeteerSettings.IsExperimentEnabled("EnemyAlwaysShow") then
+        return true -- Always shown, even when empty or solo
+    end
+
     if PTOptions.HideWhileSolo and (GetNumPartyMembers() == 0 and GetNumRaidMembers() == 0) then
         return false
     end
@@ -383,7 +388,7 @@ function PTUnitFrameGroup:UpdateUIPositions()
     local width = orientation == "Vertical" and (profileWidth * largestRow + (xSpacing * (largestRow - 1))) or (profileWidth * largestColumn + (xSpacing * (largestColumn - 1)))
     width = math.max(width, profileWidth) -- Prevent width from being 0
     local height = orientation == "Vertical" and (profileHeight * largestColumn + (ySpacing * (largestColumn - 1))) or (profileHeight * largestRow + (ySpacing * (largestRow - 1)))
-    height = height + headerHeight
+    height = math.max(height, 0) + headerHeight -- An empty group can compute a negative height
     self.container:SetWidth(width)
     self.container:SetHeight(height)
 
