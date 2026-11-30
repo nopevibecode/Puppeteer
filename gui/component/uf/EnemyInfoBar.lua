@@ -5,6 +5,8 @@
 -- Enabled per style with InfoBarHeight > 0; needs SuperWoW (GUID unit tokens and UNIT_CASTEVENT).
 
 PTEnemyInfoBar = {}
+-- Resolve Unit* functions through Puppeteer's proxies so custom units like "enemy1" work
+PTUtil.SetEnvironment(PTEnemyInfoBar)
 local util = PTUtil
 
 local CASTER_CLASSES = util.ToSet({"MAGE", "WARLOCK", "PRIEST", "DRUID", "SHAMAN", "PALADIN", "HUNTER"})
@@ -213,8 +215,8 @@ local function UpdateInfoBar(info, time, updateTargets)
         return
     end
     local profile = ui:GetProfile()
-    local unit = ui:GetUnit()
-    local visible = UnitExists(unit) and not IsInIncomingList(ui)
+    local unit = ui:GetResolvedUnit() -- The GUID for custom units like "enemy1"
+    local visible = unit and UnitExists(unit) and not IsInIncomingList(ui)
 
     local isCaster = visible and profile.ShowEnemyCasts ~= false and CASTER_CLASSES[util.GetClass(unit)]
     if isCaster then
