@@ -1479,6 +1479,8 @@ function PTUnitFrame:Initialize()
     flashTexture:SetTexture(1, 1, 1)
     flashFrame:Hide()
 
+    PTEnemyInfoBar.Attach(self)
+
     self:SetHealthBarValue(0)
     self:SizeElements()
 end
@@ -1518,9 +1520,11 @@ function PTUnitFrame:SizeElements()
     powerBar:SetHeight(powerBarHeight)
     powerBar:SetPoint("TOPLEFT", healthBar, "BOTTOMLEFT", 0, 0)
 
+    PTEnemyInfoBar.Layout(self)
+
     local button = self.button
     button:SetWidth(healthBar:GetWidth())
-    button:SetHeight(healthBar:GetHeight() + powerBar:GetHeight())
+    button:SetHeight(healthBar:GetHeight() + powerBar:GetHeight() + PTEnemyInfoBar.GetHeight(self))
     button:SetPoint("TOP", 0, 0)
 
     local name = self.nameText

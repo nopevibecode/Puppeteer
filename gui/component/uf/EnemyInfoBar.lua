@@ -1,0 +1,314 @@
+-- Enemy info bar: a strip under the health bar of a unit frame.
+-- Right side: the unit's current target (class colored, "YOU" in red when it's you).
+-- Caster classes also get a cast bar in that strip, filled from SuperWoW's UNIT_CASTEVENT.
+-- Instant casts are not shown. Units in the "Incoming" distance list show neither.
+-- Enabled per style with InfoBarHeight > 0; needs SuperWoW (GUID unit tokens and UNIT_CASTEVENT).
+
+PTEnemyInfoBar = {}
+local util = PTUtil
+
+local CASTER_CLASSES = util.ToSet({"MAGE", "WARLOCK", "PRIEST", "DRUID", "SHAMAN", "PALADIN", "HUNTER"})
+local CAST_UPDATE_INTERVAL = 0.03
+local TARGET_UPDATE_INTERVAL = 0.2
+local FAIL_DISPLAY_TIME = 0.6
+local CAST_GRACE_TIME = 0.2 -- Keep a finished cast shown briefly in case its CAST event arrives late
+local FONT = "Fonts\\FRIZQT__.TTF"
+
+local activeCasts = {} -- Key: caster GUID | Value: {spellID, name, icon, startTime, endTime, channel, targetGUID, failedAt}
+local infoBars = {}
+local autoShotName
+
+local function IsInIncomingList(ui)
+    local group = ui.owningGroup
+    if not group or not group.distanceBands then
+        return false
+    end
+    local profile = group:GetProfile()
+    return profile and profile.SortUnitsBy == "Distance" and group.distanceBands[ui:GetUnit()] == 3
+end
+
+function PTEnemyInfoBar.Attach(ui)
+    local container = ui.container
+    local frame = CreateFrame("Frame", nil, container)
+    frame:SetFrameLevel(container:GetFrameLevel() + 1)
+
+    local background = frame:CreateTexture(nil, "BACKGROUND")
+    background:SetAllPoints(frame)
+
+    local icon = frame:CreateTexture(nil, "ARTWORK")
+    icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+
+    local bar = CreateFrame("StatusBar", nil, frame)
+    bar:SetStatusBarTexture("Interface\\TargetingFrame\\UI-StatusBar")
+    bar:SetMinMaxValues(0, 1)
+    bar:SetValue(0)
+
+    local textFrame = CreateFrame("Frame", nil, frame)
+    textFrame:SetAllPoints(frame)
+    textFrame:SetFrameLevel(bar:GetFrameLevel() + 1)
+    local spellText = textFrame:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+    spellText:SetJustifyH("LEFT")
+    spellText:SetTextColor(1, 1, 1)
+    local targetText = textFrame:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+    targetText:SetJustifyH("RIGHT")
+
+    icon:Hide()
+    bar:Hide()
+    background:Hide()
+
+    local info = {ui = ui, frame = frame, background = background, icon = icon, bar = bar,
+        spellText = spellText, targetText = targetText, height = 0, backgroundState = 0}
+    ui.enemyInfoBar = info
+    table.insert(infoBars, info)
+    return info
+end
+
+-- Called from PTUnitFrame:SizeElements
+function PTEnemyInfoBar.Layout(ui)
+    local info = ui.enemyInfoBar
+    if not info then
+        return
+    end
+    local profile = ui:GetProfile()
+    local height = profile.InfoBarHeight or 0
+    local frame = info.frame
+    info.height = height
+    if height <= 0 or not util.IsSuperWowPresent() then
+        info.height = 0
+        frame:Hide()
+        return
+    end
+    local width = profile.Width
+
+    frame:ClearAllPoints()
+    frame:SetPoint("TOPLEFT", ui.healthBar, "BOTTOMLEFT", 0, -profile.PowerBarHeight)
+    frame:SetWidth(width)
+    frame:SetHeight(height)
+
+    local icon = info.icon
+    icon:ClearAllPoints()
+    icon:SetPoint("TOPLEFT", frame, "TOPLEFT", 0, 0)
+    icon:SetWidth(height)
+    icon:SetHeight(height)
+
+    local bar = info.bar
+    bar:ClearAllPoints()
+    bar:SetPoint("TOPLEFT", icon, "TOPRIGHT", 0, 0)
+    bar:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", 0, 0)
+
+    local fontSize = math.max(6, height - 2)
+    local spellText = info.spellText
+    spellText:ClearAllPoints()
+    spellText:SetPoint("LEFT", bar, "LEFT", 2, 0)
+    spellText:SetFont(FONT, fontSize, "OUTLINE")
+    spellText:SetShadowOffset(0, 0)
+    spellText:SetWidth(math.floor(width * 0.55) - height)
+    spellText:SetHeight(fontSize * 1.25)
+
+    local targetText = info.targetText
+    targetText:ClearAllPoints()
+    targetText:SetPoint("RIGHT", frame, "RIGHT", -2, 0)
+    targetText:SetFont(FONT, fontSize, "OUTLINE")
+    targetText:SetShadowOffset(0, 0)
+    targetText:SetWidth(math.floor(width * 0.45) - 2)
+    targetText:SetHeight(fontSize * 1.25)
+
+    frame:Show()
+    info.lastTargetKey = nil
+end
+
+function PTEnemyInfoBar.GetHeight(ui)
+    local info = ui.enemyInfoBar
+    return info and info.height or 0
+end
+
+local function HideCast(info)
+    info.icon:Hide()
+    info.bar:Hide()
+    info.spellText:SetText("")
+    info.castShown = false
+end
+
+local function UpdateCast(info, unit, time)
+    local guid = UnitGUID(unit)
+    local cast = guid and activeCasts[guid]
+    if cast then
+        if cast.failedAt then
+            if time > cast.failedAt + FAIL_DISPLAY_TIME then
+                activeCasts[guid] = nil
+                cast = nil
+            end
+        elseif time > cast.endTime + CAST_GRACE_TIME then
+            activeCasts[guid] = nil
+            cast = nil
+        end
+    end
+    if not cast then
+        if info.castShown then
+            HideCast(info)
+        end
+        return
+    end
+
+    local bar = info.bar
+    local progress
+    if cast.failedAt then
+        progress = 1
+        bar:SetStatusBarColor(0.8, 0.1, 0.1)
+    else
+        local duration = cast.endTime - cast.startTime
+        progress = duration > 0 and math.min(1, (time - cast.startTime) / duration) or 1
+        if cast.channel then
+            progress = 1 - progress
+        end
+        if cast.targetGUID and cast.targetGUID == UnitGUID("player") then
+            bar:SetStatusBarColor(1, 0.25, 0.25) -- Aimed at you
+        elseif cast.channel then
+            bar:SetStatusBarColor(0.3, 0.75, 1)
+        else
+            bar:SetStatusBarColor(1, 0.7, 0)
+        end
+    end
+    bar:SetValue(progress)
+    if not info.castShown or info.shownCast ~= cast or info.shownCastFailed ~= cast.failedAt then
+        info.icon:SetTexture(cast.icon)
+        info.icon:Show()
+        bar:Show()
+        info.spellText:SetText(cast.name or "")
+        info.castShown = true
+        info.shownCast = cast
+        info.shownCastFailed = cast.failedAt
+    end
+end
+
+local function UpdateTarget(info, unit)
+    local targetUnit = info.ui:GetResolvedUnit().."target"
+    local text, r, g, b = "", 1, 1, 1
+    local targetsYou = false
+    if UnitExists(targetUnit) then
+        if UnitIsUnit(targetUnit, "player") then
+            text, r, g, b = "YOU", 1, 0.15, 0.15
+            targetsYou = true
+        else
+            text = "> "..(UnitName(targetUnit) or "?")
+            if UnitIsPlayer(targetUnit) then
+                r, g, b = util.GetClassColor(util.GetClass(targetUnit))
+            else
+                r, g, b = 1, 0.82, 0
+            end
+        end
+    end
+    local key = text..r..g..b
+    if key ~= info.lastTargetKey then
+        info.lastTargetKey = key
+        info.targetText:SetText(text)
+        info.targetText:SetTextColor(r, g, b)
+    end
+    info.targetsYou = targetsYou
+end
+
+local function UpdateInfoBar(info, time, updateTargets)
+    local ui = info.ui
+    if info.height <= 0 or not ui:IsShown() then
+        return
+    end
+    local profile = ui:GetProfile()
+    local unit = ui:GetUnit()
+    local visible = UnitExists(unit) and not IsInIncomingList(ui)
+
+    local isCaster = visible and profile.ShowEnemyCasts ~= false and CASTER_CLASSES[util.GetClass(unit)]
+    if isCaster then
+        UpdateCast(info, unit, time)
+    elseif info.castShown then
+        HideCast(info)
+    end
+
+    if updateTargets then
+        if visible and profile.ShowEnemyTarget ~= false then
+            UpdateTarget(info, unit)
+        else
+            if info.lastTargetKey ~= "" then
+                info.lastTargetKey = ""
+                info.targetText:SetText("")
+            end
+            info.targetsYou = false
+        end
+    end
+
+    -- The strip's background marks the cast bar space for casters, and turns red when the unit is on you
+    local background = info.background
+    local backgroundState = info.targetsYou and 2 or (isCaster and 1 or 0)
+    if backgroundState ~= info.backgroundState then
+        info.backgroundState = backgroundState
+        if backgroundState == 2 then
+            background:SetTexture(0.6, 0, 0, 0.6)
+            background:Show()
+        elseif backgroundState == 1 then
+            background:SetTexture(0, 0, 0, 0.55)
+            background:Show()
+        else
+            background:Hide()
+        end
+    end
+end
+
+if not util.IsSuperWowPresent() then
+    return
+end
+
+local castEventFrame = CreateFrame("Frame", "PTEnemyInfoBarCasts")
+castEventFrame:RegisterEvent("UNIT_CASTEVENT")
+castEventFrame:SetScript("OnEvent", function()
+    local caster, target, castEvent, spellID, duration = arg1, arg2, arg3, arg4, arg5
+    if castEvent == "START" or castEvent == "CHANNEL" then
+        if not duration or duration <= 0 then -- Instant casts are not shown
+            return
+        end
+        local name, _, texture = SpellInfo(spellID)
+        if not autoShotName then
+            autoShotName = PTLocale and PTLocale.Translate("Auto Shot") or "Auto Shot"
+        end
+        if name == autoShotName then
+            return
+        end
+        local cast = activeCasts[caster] or {}
+        local time = GetTime()
+        cast.spellID = spellID
+        cast.name = name
+        cast.icon = texture
+        cast.startTime = time
+        cast.endTime = time + duration / 1000
+        cast.channel = castEvent == "CHANNEL"
+        cast.targetGUID = (target and target ~= "") and target or nil
+        cast.failedAt = nil
+        activeCasts[caster] = cast
+    elseif castEvent == "CAST" then
+        local cast = activeCasts[caster]
+        if cast and not cast.channel and not cast.failedAt and cast.spellID == spellID then
+            activeCasts[caster] = nil
+        end
+    elseif castEvent == "FAIL" then
+        local cast = activeCasts[caster]
+        if cast and not cast.failedAt then
+            cast.failedAt = GetTime()
+        end
+    end
+end)
+
+local updater = CreateFrame("Frame", "PTEnemyInfoBarUpdater")
+local nextCastUpdate = 0
+local nextTargetUpdate = 0
+updater:SetScript("OnUpdate", function()
+    local time = GetTime()
+    if time < nextCastUpdate then
+        return
+    end
+    nextCastUpdate = time + CAST_UPDATE_INTERVAL
+    local updateTargets = time >= nextTargetUpdate
+    if updateTargets then
+        nextTargetUpdate = time + TARGET_UPDATE_INTERVAL
+    end
+    for _, info in ipairs(infoBars) do
+        UpdateInfoBar(info, time, updateTargets)
+    end
+end)

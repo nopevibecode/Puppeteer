@@ -86,6 +86,7 @@ function PTUIProfile:Serialize(base)
 end
 
 function PTUIProfile:GetHeight()
-    local totalHeight = self.HealthBarHeight + self.PowerBarHeight + self.PaddingTop + self.PaddingBottom
+    local infoBarHeight = PTUtil.IsSuperWowPresent() and (self.InfoBarHeight or 0) or 0
+    local totalHeight = self.HealthBarHeight + self.PowerBarHeight + infoBarHeight + self.PaddingTop + self.PaddingBottom
     return totalHeight
 end

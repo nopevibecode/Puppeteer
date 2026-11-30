@@ -130,6 +130,9 @@ function InitializeDefaultProfiles()
             ["AlignmentV"] = "TOP",
         },
         ["SortUnitsBy"] = "ID", -- "ID", "Name", "Class Name", "Distance"
+        ["InfoBarHeight"] = 0, -- Strip under the health bar with the unit's target and cast bar (needs SuperWoW)
+        ["ShowEnemyCasts"] = true, -- Cast bar for caster classes, in the info bar
+        ["ShowEnemyTarget"] = true, -- Unit's target, in the info bar
         ["IncomingHealText"] = {
             ["Outline"] = true,
             ["FontSize"] = 9,
@@ -668,6 +671,7 @@ function InitializeDefaultProfiles()
         },
         ["MaxUnitsInAxis"] = 10,
         ["PowerBarHeight"] = 0,
+        ["InfoBarHeight"] = 11,
         ["HealthBarHeight"] = 29,
         ["RaidMarkIcon"] = {
             ["AlignmentH"] = "CENTER",
@@ -690,6 +694,7 @@ function InitializeDefaultProfiles()
                 ["FontSize"] = 9,
             },
         },
+        ["InfoBarHeight"] = 10,
         ["HealthBarHeight"] = 24,
     })
 

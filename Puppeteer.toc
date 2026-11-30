@@ -87,6 +87,7 @@ gui\component\LoadScriptEditor.lua
 gui\Settings.lua
 
 gui\component\uf\CastIcon.lua
+gui\component\uf\EnemyInfoBar.lua
 gui\component\uf\HighlightBorder.lua
 
 libs\GuidRoster.lua

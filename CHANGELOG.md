@@ -6,3 +6,8 @@ Changes in the nopevibecode fork of [OldManAlpha/Puppeteer](https://github.com/O
 
 - Fixed the error `Util.lua:1557: attempt to perform arithmetic on local 'tz' (a nil value)` when hovering an out-of-range unit with the Out of Range Arrow enabled.
 - Added `Distance` to the profile option **Sort Units By**. The group is split into three lists, closest first: Close (0-25 yds), Long (25-45 yds) and Incoming (45+ yds or unknown distance). Frames keep their order inside a list and only move when their unit crosses 25 or 45 yds (1 yd margin). Enemy distances need UnitXP SP3.
+- Added an info bar under the health bar (style option **Info Bar Height**, on by default in the Enemy styles, needs SuperWoW):
+  - Shows the unit's target on the right, in its class color, or **YOU** in red with a red strip when it's targeting you.
+  - Caster classes (Mage, Warlock, Priest, Druid, Shaman, Paladin, Hunter) get a cast bar in that strip: yellow for casts, blue for channels, red when aimed at you, red flash when interrupted. Instant casts and Auto Shot are not shown.
+  - Units in the Incoming distance list show neither.
+  - Style options **Show Enemy Casts** and **Show Enemy Target** turn each part off.
