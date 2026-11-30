@@ -671,7 +671,7 @@ function InitializeDefaultProfiles()
         },
         ["MaxUnitsInAxis"] = 10,
         ["PowerBarHeight"] = 0,
-        ["InfoBarHeight"] = 11,
+        ["InfoBarHeight"] = 14,
         ["HealthBarHeight"] = 29,
         ["RaidMarkIcon"] = {
             ["AlignmentH"] = "CENTER",
@@ -694,7 +694,7 @@ function InitializeDefaultProfiles()
                 ["FontSize"] = 9,
             },
         },
-        ["InfoBarHeight"] = 10,
+        ["InfoBarHeight"] = 12,
         ["HealthBarHeight"] = 24,
     })
 

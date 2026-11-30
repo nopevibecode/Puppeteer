@@ -58,8 +58,18 @@ function PTEnemyInfoBar.Attach(ui)
     bar:Hide()
     background:Hide()
 
+    -- Red border around the whole frame when this unit targets you
+    local targetsYouBorder = CreateFrame("Frame", nil, ui.overlayContainer)
+    targetsYouBorder:SetFrameLevel(ui.overlayContainer:GetFrameLevel() + 6)
+    targetsYouBorder:SetPoint("TOPLEFT", ui.rootContainer, "TOPLEFT", -2, 2)
+    targetsYouBorder:SetPoint("BOTTOMRIGHT", ui.rootContainer, "BOTTOMRIGHT", 2, -2)
+    targetsYouBorder:SetBackdrop({edgeFile = "Interface\\Buttons\\WHITE8X8", edgeSize = 2})
+    targetsYouBorder:SetBackdropBorderColor(1, 0, 0, 1)
+    targetsYouBorder:Hide()
+
     local info = {ui = ui, frame = frame, background = background, icon = icon, bar = bar,
-        spellText = spellText, targetText = targetText, height = 0, backgroundState = 0}
+        spellText = spellText, targetText = targetText, targetsYouBorder = targetsYouBorder, height = 0, 
+        backgroundState = 0}
     ui.enemyInfoBar = info
     table.insert(infoBars, info)
     return info
@@ -98,7 +108,7 @@ function PTEnemyInfoBar.Layout(ui)
     bar:SetPoint("TOPLEFT", icon, "TOPRIGHT", 0, 0)
     bar:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", 0, 0)
 
-    local fontSize = math.max(6, height - 2)
+    local fontSize = math.min(11, math.max(6, height - 3))
     local spellText = info.spellText
     spellText:ClearAllPoints()
     spellText:SetPoint("LEFT", bar, "LEFT", 2, 0)
@@ -237,19 +247,25 @@ local function UpdateInfoBar(info, time, updateTargets)
         end
     end
 
-    -- The strip's background marks the cast bar space for casters, and turns red when the unit is on you
-    local background = info.background
-    local backgroundState = info.targetsYou and 2 or (isCaster and 1 or 0)
+    -- The strip's background marks the cast bar space for casters
+    local backgroundState = isCaster and 1 or 0
     if backgroundState ~= info.backgroundState then
         info.backgroundState = backgroundState
-        if backgroundState == 2 then
-            background:SetTexture(0.6, 0, 0, 0.6)
-            background:Show()
-        elseif backgroundState == 1 then
-            background:SetTexture(0, 0, 0, 0.55)
-            background:Show()
+        if backgroundState == 1 then
+            info.background:SetTexture(0, 0, 0, 0.55)
+            info.background:Show()
         else
-            background:Hide()
+            info.background:Hide()
+        end
+    end
+
+    -- Red border around the frame when the unit targets you
+    if info.targetsYou ~= info.borderShown then
+        info.borderShown = info.targetsYou
+        if info.targetsYou then
+            info.targetsYouBorder:Show()
+        else
+            info.targetsYouBorder:Hide()
         end
     end
 end
