@@ -1732,7 +1732,8 @@ local function PTArrowUpdater_OnUpdate()
     local unitFrame = Puppeteer.MouseoverFrame
     local outOfRange = PTUnit.Get(unit):GetDistance() > 
         (enemy and -1 or (UnitIsDead(unit) and deadArrowDistance or (unitFrame:GetOutOfRangeThreshold() - 1)))
-    if outOfRange and util.GetUnitPosition(unitFrame:GetResolvedUnit()) then
+    local posUnit = unitFrame and unitFrame:GetResolvedUnit() or unit
+    if outOfRange and util.GetUnitPosition(posUnit) then
         local overlay = unitFrame.overlayContainer
         if arrow:GetParent() ~= overlay then
             arrow:SetParent(overlay)
@@ -1741,15 +1742,19 @@ local function PTArrowUpdater_OnUpdate()
         end
 
         if enemy then
-            local facingAngle = util.GetFacingAngle(unit)
-            if not (PTUnit.Get(unit):GetDistance() > unitFrame:GetOutOfRangeThreshold() - 1) and 
+            local facingAngle = util.GetFacingAngle(posUnit)
+            if facingAngle and not (PTUnit.Get(unit):GetDistance() > unitFrame:GetOutOfRangeThreshold() - 1) and 
                     (facingAngle < (math.pi * 0.5) or facingAngle > (math.pi * 1.5)) then
                 arrow:Hide()
                 return
             end
         end
+        local cameraAngle = util.GetCameraFacingAngle(posUnit)
+        if not cameraAngle then
+            arrow:Hide()
+            return
+        end
         arrow:Show()
-        local cameraAngle = util.GetCameraFacingAngle(unit)
         arrow:SetDirection(cameraAngle)
     else
         arrow:Hide()

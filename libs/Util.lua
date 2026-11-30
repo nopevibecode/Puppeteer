@@ -1552,6 +1552,9 @@ end
 function GetUnitDirection(from, to)
     local sx, sz = GetUnitPosition(from)
     local tx, tz = GetUnitPosition(to)
+    if not (sx and sz and tx and tz) then
+        return nil -- position unknown (e.g. unit out of range / not visible)
+    end
 
     local dx = tx - sx
     local dz = tz - sz
@@ -1560,7 +1563,11 @@ function GetUnitDirection(from, to)
 end
 
 function GetFacingAngle(unit)
-    local angle = GetUnitDirection("player", unit) - GetPlayerFacing()
+    local direction = GetUnitDirection("player", unit)
+    if not direction then
+        return nil
+    end
+    local angle = direction - GetPlayerFacing()
     angle = modulo(angle, math.pi * 2)
     return angle
 end
@@ -1569,6 +1576,9 @@ if VanillaUtils then
     function GetCameraFacing()
         local sx, sy = GetUnitPosition("player")
         local cx, cy = UnitXP("cameraPosition")
+        if not (sx and sy and cx and cy) then
+            return GetPlayerFacing()
+        end
         return math.atan2(cy - sy, cx - sx) + math.pi
     end
 else
@@ -1576,7 +1586,11 @@ else
 end
 
 function GetCameraFacingAngle(unit)
-    local cameraAngle = GetUnitDirection("player", unit) - GetCameraFacing()
+    local direction = GetUnitDirection("player", unit)
+    if not direction then
+        return nil
+    end
+    local cameraAngle = direction - GetCameraFacing()
     cameraAngle = modulo(cameraAngle, math.pi * 2)
     return cameraAngle
 end
