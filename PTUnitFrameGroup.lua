@@ -647,3 +647,32 @@ distanceSortUpdater:SetScript("OnUpdate", function()
         end
     end
 end)
+
+-- /ptranges [limits] [separate|single]: shows or sets the range windows of the Distance sort for this character
+getfenv(0).SLASH_PTRANGES1 = "/ptranges"
+getfenv(0).SlashCmdList["PTRANGES"] = function(msg)
+    local function out(text)
+        DEFAULT_CHAT_FRAME:AddMessage("|cff88ccff[Puppeteer]|r "..text)
+    end
+    msg = string.lower(msg or "")
+    local changed = false
+    if string.find(msg, "single") then
+        PTOptions.DistanceSortLayout = "Single"
+        changed = true
+    elseif string.find(msg, "separate") then
+        PTOptions.DistanceSortLayout = "Separate"
+        changed = true
+    end
+    if string.find(msg, "%d") then
+        PTOptions.DistanceSortWindows = table.concat(PTUnitFrameGroup.ParseDistanceLimits(msg), ", ")
+        changed = true
+    end
+    if changed then
+        Puppeteer.UpdateUnitFrameGroups()
+    end
+    out("Range windows: "..(PTOptions.DistanceSortWindows or "25, 45").."  Layout: "..(PTOptions.DistanceSortLayout or "Separate")
+        .."  Hide info in last window: "..tostring(PTOptions.HideInfoInLastWindow ~= false))
+    if not changed then
+        out("Usage: /ptranges 8 25 45   |   /ptranges single   |   /ptranges separate")
+    end
+end
