@@ -44,6 +44,62 @@ ContextMenu:SetDynamicOptions(function(addOption, level, args)
         end)
 end)
 
+-- Distance sorting: units are split into 3 lists, each keeping its slot (ID) order.
+-- 1 = Close (0-25 yds), 2 = Long (25-45 yds), 3 = Incoming (45+ yds or unknown distance)
+local DISTANCE_BAND_LIMITS = {25, 45}
+local DISTANCE_BAND_MARGIN = 1 -- Yards past a limit before a unit changes list, prevents flickering
+local DISTANCE_SORT_INTERVAL = 0.5
+
+local function GetDistanceBand(distance, prevBand)
+    local band = 3
+    if distance < DISTANCE_BAND_LIMITS[1] then
+        band = 1
+    elseif distance < DISTANCE_BAND_LIMITS[2] then
+        band = 2
+    end
+    if prevBand and band ~= prevBand then
+        local lower = prevBand == 1 and 0 or DISTANCE_BAND_LIMITS[prevBand - 1]
+        local upper = DISTANCE_BAND_LIMITS[prevBand] or 999999
+        if distance >= lower - DISTANCE_BAND_MARGIN and distance < upper + DISTANCE_BAND_MARGIN then
+            band = prevBand
+        end
+    end
+    return band
+end
+
+-- Recomputes which distance list every shown unit belongs to. Returns true if any unit changed list.
+function PTUnitFrameGroup:UpdateDistanceBands()
+    local bands = self.distanceBands
+    if not bands then
+        bands = {}
+        self.distanceBands = bands
+        self.distanceBandGuids = {}
+    end
+    local guids = self.distanceBandGuids
+    local changed = false
+    for unit, ui in pairs(self.uis) do
+        if ui:IsShown() and UnitExists(unit) then
+            local guid = UnitGUID and UnitGUID(unit)
+            local prevBand = bands[unit]
+            if guid ~= guids[unit] then -- A different unit now occupies this slot
+                prevBand = nil
+                guids[unit] = guid
+            end
+            local distance = util.GetDistanceTo(unit) or 9999
+            local band = GetDistanceBand(distance, prevBand)
+            if band ~= bands[unit] then
+                bands[unit] = band
+                changed = true
+            end
+        elseif bands[unit] then
+            bands[unit] = nil
+            guids[unit] = nil
+            changed = true
+        end
+    end
+    return changed
+end
+
 function PTUnitFrameGroup:New(name, environment, units, petGroup, profile, sortByRole)
     local obj = setmetatable({name = name, environment = environment, uis = {}, units = units, petGroup = petGroup, 
         profile = profile, sortByRole = sortByRole}, self)
@@ -278,6 +334,7 @@ function PTUnitFrameGroup:UpdateUIPositions()
 
     local sortedUIs = self:GetSortedUIs()
     local splitSortedUIs = {}
+    local keepEmptyGroups = profile.SortUnitsBy == "Distance" -- Each distance list keeps its own column/row
     for _, group in ipairs(sortedUIs) do
         local currentTable = {}
         local unitsUntilShift = maxUnitsInAxis
@@ -290,8 +347,13 @@ function PTUnitFrameGroup:UpdateUIPositions()
             table.insert(currentTable, ui)
             unitsUntilShift = unitsUntilShift - 1
         end
-        if table.getn(currentTable) > 0 then
+        if table.getn(currentTable) > 0 or keepEmptyGroups then
             table.insert(splitSortedUIs, currentTable)
+        end
+    end
+    if keepEmptyGroups then -- Drop trailing empty lists so the frame doesn't reserve space for them
+        while table.getn(splitSortedUIs) > 0 and table.getn(splitSortedUIs[table.getn(splitSortedUIs)]) == 0 do
+            table.remove(splitSortedUIs)
         end
     end
 
@@ -428,6 +490,26 @@ function PTUnitFrameGroup:GetSortedUIs()
                 table.insert(sortedGroups, group)
             end
         end
+    elseif profile.SortUnitsBy == "Distance" then
+        self:UpdateDistanceBands()
+        local bands = self.distanceBands
+        local unitOrder = {}
+        for i, unit in ipairs(self.units) do
+            unitOrder[unit] = i
+        end
+        local lists = {{}, {}, {}} -- Close, Long, Incoming
+        for _, group in ipairs(groups) do
+            for _, ui in ipairs(group) do
+                table.insert(lists[bands[ui:GetUnit()] or 3], ui)
+            end
+        end
+        local byUnitOrder = function(a, b)
+            return (unitOrder[a:GetUnit()] or 9999) < (unitOrder[b:GetUnit()] or 9999)
+        end
+        for _, list in ipairs(lists) do
+            table.sort(list, byUnitOrder)
+            table.insert(sortedGroups, list)
+        end
     elseif profile.SortUnitsBy == "Class Name" then
         for groupNumber, group in ipairs(groups) do
             if table.getn(group) > 0 then
@@ -471,3 +553,25 @@ end
 function PTUnitFrameGroup:GetProfile()
     return self.profile
 end
+
+-- Moves units between the distance lists as they cross the range limits
+local distanceSortUpdater = CreateFrame("Frame", "PTDistanceSortUpdater")
+local nextDistanceSort = 0
+distanceSortUpdater:SetScript("OnUpdate", function()
+    local time = GetTime()
+    if time < nextDistanceSort then
+        return
+    end
+    nextDistanceSort = time + DISTANCE_SORT_INTERVAL
+    local groups = Puppeteer.UnitFrameGroups
+    if not groups then
+        return
+    end
+    for _, group in pairs(groups) do
+        local profile = group:GetProfile()
+        if profile and profile.SortUnitsBy == "Distance" and group.container and group.container:IsShown()
+                and group:UpdateDistanceBands() then
+            group:UpdateUIPositions()
+        end
+    end
+end)

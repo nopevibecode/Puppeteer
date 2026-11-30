@@ -129,7 +129,7 @@ function InitializeDefaultProfiles()
             ["OffsetY"] = 0,
             ["AlignmentV"] = "TOP",
         },
-        ["SortUnitsBy"] = "ID", -- "ID", "Name", "Class Name"
+        ["SortUnitsBy"] = "ID", -- "ID", "Name", "Class Name", "Distance"
         ["IncomingHealText"] = {
             ["Outline"] = true,
             ["FontSize"] = 9,
