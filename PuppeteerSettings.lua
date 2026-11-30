@@ -169,6 +169,9 @@ function SetDefaults()
                 ["OnLoad"] = "",
                 ["OnPostLoad"] = ""
             },
+            ["DistanceSortWindows"] = "25, 45", -- Range window limits in yds for the Distance sort
+            ["DistanceSortLayout"] = "Separate", -- "Separate": a column per window, "Single": one column
+            ["HideInfoInLastWindow"] = true, -- No cast bar or target past the last range window
             ["Experiments"] = {
                 ["Enemy"] = false,
                 ["EnemyPvP"] = true,

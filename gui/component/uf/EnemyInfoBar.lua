@@ -1,7 +1,7 @@
 -- Enemy info bar: a strip under the health bar of a unit frame.
 -- Right side: the unit's current target (class colored, "YOU" in red when it's you).
 -- Caster classes also get a cast bar in that strip, filled from SuperWoW's UNIT_CASTEVENT.
--- Instant casts are not shown. Units in the "Incoming" distance list show neither.
+-- Instant casts are not shown. Units in the last range window show neither, unless that option is off.
 -- Enabled per style with InfoBarHeight > 0; needs SuperWoW (GUID unit tokens and UNIT_CASTEVENT).
 
 PTEnemyInfoBar = {}
@@ -21,12 +21,16 @@ local infoBars = {}
 local autoShotName
 
 local function IsInIncomingList(ui)
+    if PTOptions.HideInfoInLastWindow == false then
+        return false
+    end
     local group = ui.owningGroup
     if not group or not group.distanceBands then
         return false
     end
     local profile = group:GetProfile()
-    return profile and profile.SortUnitsBy == "Distance" and group.distanceBands[ui:GetUnit()] == 3
+    return profile and profile.SortUnitsBy == "Distance" 
+        and group.distanceBands[ui:GetUnit()] == PTUnitFrameGroup.GetLastDistanceBand()
 end
 
 function PTEnemyInfoBar.Attach(ui)

@@ -44,22 +44,65 @@ ContextMenu:SetDynamicOptions(function(addOption, level, args)
         end)
 end)
 
--- Distance sorting: units are split into 3 lists, each keeping its slot (ID) order.
--- 1 = Close (0-25 yds), 2 = Long (25-45 yds), 3 = Incoming (45+ yds or unknown distance)
-local DISTANCE_BAND_LIMITS = {25, 45}
-local DISTANCE_BAND_MARGIN = 1 -- Yards past a limit before a unit changes list, prevents flickering
+-- Distance sorting: units are split into range windows set per character (PTOptions.DistanceSortWindows,
+-- e.g. "25, 45" gives 0-25, 25-45 and 45+). The last window also holds units with unknown distance.
+-- Units keep their slot (ID) order inside a window, so frames only move when a unit crosses a limit.
+local DEFAULT_DISTANCE_LIMITS = {25, 45}
+local MAX_DISTANCE_LIMITS = 5
+local MAX_DISTANCE_LIMIT = 60
+local DISTANCE_BAND_MARGIN = 1 -- Yards past a limit before a unit changes window, prevents flickering
 local DISTANCE_SORT_INTERVAL = 0.5
 
-local function GetDistanceBand(distance, prevBand)
-    local band = 3
-    if distance < DISTANCE_BAND_LIMITS[1] then
-        band = 1
-    elseif distance < DISTANCE_BAND_LIMITS[2] then
-        band = 2
+local parsedLimitsText
+local parsedLimits = DEFAULT_DISTANCE_LIMITS
+
+-- Turns text like "8, 25 45" into sorted, unique limits between 1 and 60 yds (at most 5)
+function PTUnitFrameGroup.ParseDistanceLimits(text)
+    local values = {}
+    local seen = {}
+    for number in string.gfind(text or "", "%d+%.?%d*") do
+        local value = tonumber(number)
+        if value and value > 0 and value <= MAX_DISTANCE_LIMIT and not seen[value] then
+            seen[value] = true
+            table.insert(values, value)
+        end
     end
-    if prevBand and band ~= prevBand then
-        local lower = prevBand == 1 and 0 or DISTANCE_BAND_LIMITS[prevBand - 1]
-        local upper = DISTANCE_BAND_LIMITS[prevBand] or 999999
+    table.sort(values)
+    while table.getn(values) > MAX_DISTANCE_LIMITS do
+        table.remove(values)
+    end
+    if table.getn(values) == 0 then
+        return DEFAULT_DISTANCE_LIMITS
+    end
+    return values
+end
+
+function PTUnitFrameGroup.GetDistanceLimits()
+    local text = PTOptions and PTOptions.DistanceSortWindows
+    if text ~= parsedLimitsText then
+        parsedLimitsText = text
+        parsedLimits = PTUnitFrameGroup.ParseDistanceLimits(text)
+    end
+    return parsedLimits
+end
+
+-- The window past the last limit
+function PTUnitFrameGroup.GetLastDistanceBand()
+    return table.getn(PTUnitFrameGroup.GetDistanceLimits()) + 1
+end
+
+local function GetDistanceBand(distance, prevBand, limits)
+    local lastBand = table.getn(limits) + 1
+    local band = lastBand
+    for i, limit in ipairs(limits) do
+        if distance < limit then
+            band = i
+            break
+        end
+    end
+    if prevBand and band ~= prevBand and prevBand <= lastBand then
+        local lower = limits[prevBand - 1] or 0
+        local upper = limits[prevBand] or 999999
         if distance >= lower - DISTANCE_BAND_MARGIN and distance < upper + DISTANCE_BAND_MARGIN then
             band = prevBand
         end
@@ -77,6 +120,13 @@ function PTUnitFrameGroup:UpdateDistanceBands()
     end
     local guids = self.distanceBandGuids
     local changed = false
+    local limits = PTUnitFrameGroup.GetDistanceLimits()
+    if self.distanceLimits ~= limits then -- Windows were edited: start over
+        self.distanceLimits = limits
+        util.ClearTable(bands)
+        util.ClearTable(guids)
+        changed = true
+    end
     for unit, ui in pairs(self.uis) do
         if ui:IsShown() and UnitExists(unit) then
             local guid = UnitGUID and UnitGUID(unit)
@@ -86,7 +136,7 @@ function PTUnitFrameGroup:UpdateDistanceBands()
                 guids[unit] = guid
             end
             local distance = util.GetDistanceTo(unit) or 9999
-            local band = GetDistanceBand(distance, prevBand)
+            local band = GetDistanceBand(distance, prevBand, limits)
             if band ~= bands[unit] then
                 bands[unit] = band
                 changed = true
@@ -339,7 +389,8 @@ function PTUnitFrameGroup:UpdateUIPositions()
 
     local sortedUIs = self:GetSortedUIs()
     local splitSortedUIs = {}
-    local keepEmptyGroups = profile.SortUnitsBy == "Distance" -- Each distance list keeps its own column/row
+    -- With separate range windows, each window keeps its own column/row even when empty
+    local keepEmptyGroups = profile.SortUnitsBy == "Distance" and PTOptions.DistanceSortLayout ~= "Single"
     for _, group in ipairs(sortedUIs) do
         local currentTable = {}
         local unitsUntilShift = maxUnitsInAxis
@@ -502,18 +553,34 @@ function PTUnitFrameGroup:GetSortedUIs()
         for i, unit in ipairs(self.units) do
             unitOrder[unit] = i
         end
-        local lists = {{}, {}, {}} -- Close, Long, Incoming
+        local lastBand = PTUnitFrameGroup.GetLastDistanceBand()
+        local lists = {}
+        for i = 1, lastBand do
+            lists[i] = {}
+        end
         for _, group in ipairs(groups) do
             for _, ui in ipairs(group) do
-                table.insert(lists[bands[ui:GetUnit()] or 3], ui)
+                local band = bands[ui:GetUnit()] or lastBand
+                table.insert(lists[math.min(band, lastBand)], ui)
             end
         end
         local byUnitOrder = function(a, b)
             return (unitOrder[a:GetUnit()] or 9999) < (unitOrder[b:GetUnit()] or 9999)
         end
+        local single = PTOptions.DistanceSortLayout == "Single"
+        local singleList = {}
         for _, list in ipairs(lists) do
             table.sort(list, byUnitOrder)
-            table.insert(sortedGroups, list)
+            if single then
+                for _, ui in ipairs(list) do
+                    table.insert(singleList, ui)
+                end
+            else
+                table.insert(sortedGroups, list)
+            end
+        end
+        if single then
+            table.insert(sortedGroups, singleList)
         end
     elseif profile.SortUnitsBy == "Class Name" then
         for groupNumber, group in ipairs(groups) do

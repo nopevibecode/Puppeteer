@@ -522,6 +522,35 @@ function CreateTab_Options_Other(panel)
     factory:checkbox("(TWoW) LFT Auto Role", {"Automatically assign roles when joining LFT groups", 
             "This functionality was tested for 1.18.0 and may break in future updates"}, "LFTAutoRole",
             function() Puppeteer.SetLFTAutoRoleEnabled(PTOptions.LFTAutoRole) end)
+
+    -- Range windows for styles that sort units by Distance (saved per character)
+    local rangeTooltip = {"Limits in yards splitting units sorted by Distance into windows, "..
+        "e.g. 8, 25, 45 gives 0-8, 8-25, 25-45 and 45+", "Up to 5 limits, 60 yds max. Press Enter to apply", 
+        "Saved per character"}
+    local rangeLabel, rangeSlot = factory:label("Range Windows", rangeTooltip)
+    rangeLabel:ApplyTooltip(rangeTooltip)
+    local rangeEditBox = PTGuiLib.Get("editbox", container)
+        :SetSize(110, 20)
+        :SetPoint("LEFT", rangeSlot, "LEFT", 0, 0)
+    rangeEditBox:ApplyTooltip(rangeTooltip)
+    local function applyRangeWindows()
+        local limits = PTUnitFrameGroup.ParseDistanceLimits(rangeEditBox:GetText())
+        PTOptions.DistanceSortWindows = table.concat(limits, ", ")
+        rangeEditBox:SetText(PTOptions.DistanceSortWindows)
+        rangeEditBox:ClearFocus()
+        Puppeteer.UpdateUnitFrameGroups()
+    end
+    rangeEditBox:SetText(PTOptions.DistanceSortWindows or "25, 45")
+    rangeEditBox:SetScript("OnEnterPressed", applyRangeWindows)
+    rangeEditBox:SetScript("OnEscapePressed", function(self)
+        self:SetText(PTOptions.DistanceSortWindows or "25, 45")
+        self:ClearFocus()
+    end)
+    factory:dropdown("Range Layout", {"Separate: each range window gets its own column (or row)", 
+        "Single: one column, closest window first"}, "DistanceSortLayout", {"Separate", "Single"},
+        function() Puppeteer.UpdateUnitFrameGroups() end)
+    factory:checkbox("Hide Info In Last Window", {"Hide the cast bar and target of units past the last range window"},
+        "HideInfoInLastWindow")
 end
 
 function CreateTab_Options_Advanced(panel)
