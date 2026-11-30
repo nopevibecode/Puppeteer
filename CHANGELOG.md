@@ -14,3 +14,5 @@ Changes in the nopevibecode fork of [OldManAlpha/Puppeteer](https://github.com/O
 - Enemy frames, new experiments under Advanced (both on by default, per character):
   - **PvP Tracking**: lists hostile players within 60 yds, in or out of combat, found through enemy nameplates, their casts, target, mouseover and combat. Pets and NPCs are left out. A player is dropped when dead, past 62 yds, or out of sight for 5 seconds.
   - **Always Show**: the Enemy frame group stays visible when empty and ignores Hide While Solo.
+- Casting a melee ability (Pummel, Shield Bash...) from a frame no longer leaves the clicked unit as your target when Target While Casting and Target After Casting are off: your previous target is restored. Needs SuperWoW.
+- Added `/ptinfobar`, which prints what the enemy info bar sees, for troubleshooting.

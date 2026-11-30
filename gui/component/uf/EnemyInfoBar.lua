@@ -314,3 +314,44 @@ updater:SetScript("OnUpdate", function()
         UpdateInfoBar(info, time, updateTargets)
     end
 end)
+
+-- /ptinfobar: prints what the info bar sees, to diagnose why it isn't showing
+-- This file runs in its own environment, so slash command globals must be set on the real global table
+getfenv(0).SLASH_PTINFOBAR1 = "/ptinfobar"
+getfenv(0).SlashCmdList["PTINFOBAR"] = function()
+    local function out(msg)
+        DEFAULT_CHAT_FRAME:AddMessage("|cff88ccff[InfoBar]|r "..msg)
+    end
+    local settings = PuppeteerSettings
+    out("SuperWoW: "..tostring(util.IsSuperWowPresent()).."  UnitXP: "..tostring(util.IsUnitXPSP3Present and util.IsUnitXPSP3Present())
+        .."  bars attached: "..table.getn(infoBars))
+    out("Experiments: Enemy="..tostring(settings.IsExperimentEnabled("Enemy"))
+        .." PvP="..tostring(settings.IsExperimentEnabled("EnemyPvP"))
+        .." AlwaysShow="..tostring(settings.IsExperimentEnabled("EnemyAlwaysShow")))
+    local group = Puppeteer.UnitFrameGroups["Enemy"]
+    if not group then
+        out("No Enemy frame group")
+        return
+    end
+    local profile = group:GetProfile()
+    out("Enemy style: "..tostring(settings.GetSelectedProfileName and settings.GetSelectedProfileName("Enemy"))
+        .."  InfoBarHeight="..tostring(profile.InfoBarHeight).."  Sort="..tostring(profile.SortUnitsBy)
+        .."  group shown="..tostring(group.container:IsShown()))
+    local shownCount = 0
+    for unit, ui in pairs(group.uis) do
+        if ui:IsShown() then
+            shownCount = shownCount + 1
+            local info = ui.enemyInfoBar
+            local resolved = ui:GetResolvedUnit()
+            out(unit.." -> "..tostring(resolved).." name="..tostring(resolved and UnitName(resolved))
+                .." exists="..tostring(resolved and UnitExists(resolved) and true)
+                .." class="..tostring(resolved and util.GetClass(resolved))
+                .." band="..tostring(group.distanceBands and group.distanceBands[unit])
+                .." bar="..tostring(info ~= nil).." h="..tostring(info and info.height)
+                .." visible="..tostring(info and info.frame:IsVisible())
+                .." target='"..tostring(info and info.targetText:GetText()).."'"
+                .." casting="..tostring(resolved and UnitGUID(resolved) and activeCasts[UnitGUID(resolved)] ~= nil))
+        end
+    end
+    out("Enemy frames shown: "..shownCount)
+end

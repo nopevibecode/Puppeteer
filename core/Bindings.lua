@@ -436,8 +436,59 @@ end
 
 local Sound_Disabled = function() end
 
+-- Melee abilities (Pummel, Shield Bash...) cast on a unit start auto-attack, and the client then makes that unit
+-- your target. When the binding didn't ask to change target, put the previous target back for a short window.
+local KEEP_TARGET_WINDOW = 0.5
+local keepTarget = {}
+local keepTargetFrame = CreateFrame("Frame", "PTKeepTarget")
+
+local function StopKeepingTarget()
+    keepTarget.previousGuid = nil
+    keepTarget.clickedGuid = nil
+    keepTargetFrame:UnregisterEvent("PLAYER_TARGET_CHANGED")
+    keepTargetFrame:SetScript("OnUpdate", nil)
+end
+
+local function RestoreKeptTarget()
+    local previousGuid = keepTarget.previousGuid
+    if not previousGuid then
+        return
+    end
+    if GetTime() > keepTarget.expires then
+        StopKeepingTarget()
+        return
+    end
+    local currentGuid = UnitGUID("target")
+    if currentGuid and currentGuid == keepTarget.clickedGuid and currentGuid ~= previousGuid 
+            and UnitExists(previousGuid) then
+        local Sound_Enabled = PlaySound
+        _G.PlaySound = Sound_Disabled
+        TargetUnit(previousGuid)
+        _G.PlaySound = Sound_Enabled
+    end
+end
+
+keepTargetFrame:SetScript("OnEvent", RestoreKeptTarget)
+
+local function KeepTargetAfterCast(unit, previousGuid)
+    if not util.IsSuperWowPresent() or not previousGuid then
+        return -- Nothing to keep if there was no target
+    end
+    local clickedGuid = UnitGUID(unit)
+    if not clickedGuid or clickedGuid == previousGuid then
+        return
+    end
+    keepTarget.previousGuid = previousGuid
+    keepTarget.clickedGuid = clickedGuid
+    keepTarget.expires = GetTime() + KEEP_TARGET_WINDOW
+    keepTargetFrame:RegisterEvent("PLAYER_TARGET_CHANGED")
+    keepTargetFrame:SetScript("OnUpdate", RestoreKeptTarget)
+    RestoreKeptTarget()
+end
+
 function RunTargetedAction(binding, unit, actionFunc, mustTempTarget)
     local hasTarget = UnitExists("target")
+    local previousTargetGuid = hasTarget and UnitGUID("target")
     local changeTarget = (mustTempTarget or binding.TargetWhileCasting or PTOptions.TargetWhileCasting) 
         and not UnitIsUnit("target", unit)
 
@@ -463,6 +514,8 @@ function RunTargetedAction(binding, unit, actionFunc, mustTempTarget)
             ClearTarget()
             _G.PlaySound = Sound_Enabled
         end
+    else
+        KeepTargetAfterCast(unit, previousTargetGuid)
     end
 end
 
@@ -709,6 +762,7 @@ function RunBinding(binding, unit, unitFrame)
     if binding.Data == nil then
         return
     end
+    StopKeepingTarget() -- A new click (e.g. a Target action) must not be undone by the previous cast's restore
     local targetCastable = UnitExists(unit) and UnitIsConnected(unit) and UnitIsVisible(unit)
     local bindingType = binding.Type
     if bindingType == "SPELL" then
