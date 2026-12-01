@@ -26,3 +26,4 @@ Changes in the nopevibecode fork of [OldManAlpha/Puppeteer](https://github.com/O
   - Combat log enemy detection skips GUIDs that aren't hostile players for 10 seconds.
   - The enemy info bar only updates frames that show it, animates the cast bar only while casting, and caches classes.
 - Fixed the in-combat enemy tracker leaving stale enemies listed and catching up after loading screens.
+- PvP Tracking remembers enemy players once seen and checks them directly, so they're listed when within 60 yds even without a nameplate or combat. The combat log is no longer read in raids and dungeons, and in battlegrounds only while someone on the enemy scoreboard hasn't been seen yet (checked every 10 seconds). `/ptenemies` shows what the tracking is doing.

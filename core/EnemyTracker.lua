@@ -52,10 +52,126 @@ local function IsPvPCandidate(guid)
         and not UnitIsDeadOrGhost(guid) and UnitIsVisible(guid)
 end
 
+-- Known enemy players: once an enemy player's GUID has been seen, it's checked directly on every update, so they're
+-- found in range even without a nameplate or any combat. In battlegrounds the list follows the scoreboard.
+local KNOWN_ENEMY_FORGET_TIME = 300 -- Outside battlegrounds, forget enemies not seen for 5 minutes
+local knownEnemies = {} -- Key: GUID | Value: Name
+local knownEnemyNames = {} -- Key: Name | Value: GUID
+local knownEnemySeen = {} -- Key: GUID | Value: Last time the GUID existed
+local f -- The tracker frame, created further down
+
+local function RememberEnemy(guid)
+    if knownEnemies[guid] then
+        return
+    end
+    local name = UnitName(guid)
+    if not name then
+        return
+    end
+    knownEnemies[guid] = name
+    knownEnemyNames[name] = guid
+    knownEnemySeen[guid] = GetTime()
+end
+
+local function ForgetEnemy(guid)
+    local name = knownEnemies[guid]
+    if name and knownEnemyNames[name] == guid then
+        knownEnemyNames[name] = nil
+    end
+    knownEnemies[guid] = nil
+    knownEnemySeen[guid] = nil
+end
+
+local function ForgetAllEnemies()
+    util.ClearTable(knownEnemies)
+    util.ClearTable(knownEnemyNames)
+    util.ClearTable(knownEnemySeen)
+end
+
+-- The combat log is only read where enemy players can be: never in raids and dungeons, and in battlegrounds only
+-- while someone on the enemy scoreboard hasn't been seen yet (people join and leave during a match).
+local SCOREBOARD_INTERVAL = 10
+local zoneKind = "world" -- "world", "battleground" or "pve"
+local needCombatLog = true
+local listeningToCombatLog = false
+local nextScoreboardRequest = 0
+local scoreboardEnemyNames = {}
+
+local function UpdateCombatLogListening()
+    local listen = f.trackingEnabled and IsPvPMode() and zoneKind ~= "pve"
+        and (zoneKind ~= "battleground" or needCombatLog)
+    listen = listen and true or false
+    if listen ~= listeningToCombatLog then
+        listeningToCombatLog = listen
+        if listen then
+            f:RegisterEvent("RAW_COMBATLOG")
+        else
+            f:UnregisterEvent("RAW_COMBATLOG")
+        end
+    end
+end
+
+local function UpdateZoneKind()
+    local kind = "world"
+    local inInstance, instanceType = IsInInstance()
+    for i = 1, (MAX_BATTLEFIELD_QUEUES or 3) do
+        if GetBattlefieldStatus(i) == "active" then
+            kind = "battleground"
+            break
+        end
+    end
+    if kind == "world" and inInstance then
+        kind = instanceType == "pvp" and "battleground" or "pve"
+    end
+    if kind ~= zoneKind then
+        zoneKind = kind
+        ForgetAllEnemies() -- Different place, different people
+        needCombatLog = true
+        nextScoreboardRequest = 0
+    end
+    UpdateCombatLogListening()
+end
+
+local function OnScoreboardUpdate()
+    if zoneKind ~= "battleground" then
+        return
+    end
+    local myFaction = UnitFactionGroup("player") == "Alliance" and 1 or 0
+    util.ClearTable(scoreboardEnemyNames)
+    local enemyCount = 0
+    for i = 1, GetNumBattlefieldScores() do
+        local name, _, _, _, _, faction = GetBattlefieldScore(i)
+        if name and faction ~= myFaction then
+            scoreboardEnemyNames[name] = true
+            enemyCount = enemyCount + 1
+        end
+    end
+    if enemyCount == 0 then -- Empty or filtered to your own faction: don't trust it
+        needCombatLog = true
+        UpdateCombatLogListening()
+        return
+    end
+    for guid, name in pairs(knownEnemies) do
+        if not scoreboardEnemyNames[name] then -- Left the battleground
+            ForgetEnemy(guid)
+        end
+    end
+    local missing = false
+    for name in pairs(scoreboardEnemyNames) do
+        if not knownEnemyNames[name] then
+            missing = true
+            break
+        end
+    end
+    needCombatLog = missing
+    UpdateCombatLogListening()
+end
+
 local function TryAddPvPEnemy(guid)
     if not IsPvPCandidate(guid) or UnitIsCharmed("player") then
         return
     end
+    RememberEnemy(guid)
     if GetEnemyDistance(guid) > PVP_ADD_RANGE then
         return
     end
@@ -149,12 +265,37 @@ local function PvP_OnUpdate()
         end
     end
 
+    -- Known enemies are checked directly
+    for guid in pairs(knownEnemies) do
+        if UnitExists(guid) then
+            knownEnemySeen[guid] = time
+            if not IsGuidUnitType(guid, "enemy") then
+                TryAddPvPEnemy(guid)
+            end
+        elseif zoneKind ~= "battleground" and time - (knownEnemySeen[guid] or 0) > KNOWN_ENEMY_FORGET_TIME then
+            ForgetEnemy(guid)
+        end
+    end
+
+    if zoneKind == "battleground" and time > nextScoreboardRequest then
+        nextScoreboardRequest = time + SCOREBOARD_INTERVAL
+        RequestBattlefieldScoreData()
+    end
+
     ScanNameplates()
 end
 
-local f = CreateFrame("Frame", "PTEnemyUpdater")
+f = CreateFrame("Frame", "PTEnemyUpdater")
 
 f:SetScript("OnEvent", function()
+    if event == "PLAYER_ENTERING_WORLD" or event == "ZONE_CHANGED_NEW_AREA" or event == "UPDATE_BATTLEFIELD_STATUS" then
+        UpdateZoneKind()
+        return
+    end
+    if event == "UPDATE_BATTLEFIELD_SCORE" then
+        OnScoreboardUpdate()
+        return
+    end
     if IsPvPMode() then
         PvP_OnEvent()
         return
@@ -242,16 +383,44 @@ function SetEnemyTrackingEnabled(trackEnemies)
         f:RegisterEvent("PLAYER_TARGET_CHANGED")
         f:RegisterEvent("UPDATE_MOUSEOVER_UNIT")
         f:RegisterEvent("UNIT_CASTEVENT")
-        f:RegisterEvent("RAW_COMBATLOG")
+        f:RegisterEvent("PLAYER_ENTERING_WORLD")
+        f:RegisterEvent("ZONE_CHANGED_NEW_AREA")
+        f:RegisterEvent("UPDATE_BATTLEFIELD_STATUS")
+        f:RegisterEvent("UPDATE_BATTLEFIELD_SCORE")
         f:SetScript("OnUpdate", EnemyTracker_OnUpdate)
+        f.trackingEnabled = true
+        UpdateZoneKind() -- Also registers RAW_COMBATLOG when needed
     else
+        f.trackingEnabled = false
         f:UnregisterAllEvents()
+        listeningToCombatLog = false
         f:SetScript("OnUpdate", nil)
         for _, unit in ipairs(CustomUnitsMap["enemy"]) do
             SetCustomUnitGuid(unit, nil)
         end
         util.ClearTable(pvpLastSeen)
+        ForgetAllEnemies()
     end
+end
+
+-- /ptenemies: shows what the PvP enemy tracking is doing
+getfenv(0).SLASH_PTENEMIES1 = "/ptenemies"
+getfenv(0).SlashCmdList["PTENEMIES"] = function()
+    local known, inRange = 0, 0
+    for guid in pairs(knownEnemies) do
+        known = known + 1
+        if IsGuidUnitType(guid, "enemy") then
+            inRange = inRange + 1
+        end
+    end
+    local scoreboard = 0
+    for _ in pairs(scoreboardEnemyNames) do
+        scoreboard = scoreboard + 1
+    end
+    DEFAULT_CHAT_FRAME:AddMessage("|cff88ccff[Puppeteer]|r Zone: "..zoneKind.."  PvP mode: "..tostring(IsPvPMode())
+        .."  Reading combat log: "..tostring(listeningToCombatLog))
+    DEFAULT_CHAT_FRAME:AddMessage("|cff88ccff[Puppeteer]|r Known enemy players: "..known.." ("..inRange.." listed)"
+        ..(zoneKind == "battleground" and ("  On enemy scoreboard: "..scoreboard) or ""))
 end
 
 RegisterCustomUnits("enemy", 40)
