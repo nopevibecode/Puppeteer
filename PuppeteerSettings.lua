@@ -85,7 +85,7 @@ function SetDefaults()
         _G.PTGlobalOptions = {}
     end
     
-    local OPTIONS_VERSION = 4
+    local OPTIONS_VERSION = 5
 
     if PTOptions.OptionsVersion and (PTOptions.OptionsVersion > OPTIONS_VERSION) then
         LetsCrashOut()
@@ -137,11 +137,11 @@ function SetDefaults()
             },
             ["Tracking"] = {
                 ["EvaluateInterval"] = 1.25, -- How often everyone is fully scanned to determine if they should be closely tracked
-                ["DistanceUpdateInterval"] = 0.1, -- How often distance tracked units are updated
-                ["SightUpdateInterval"] = 0.1, -- How often sight tracked units are updated
-                ["MinDistanceTracking"] = 0, -- The minimum distance to start closely tracking distance
-                ["MaxDistanceTracking"] = 80, -- The maxmimum distance to start closely tracking distance
-                ["MaxSightTracking"] = 80 -- The maximum distance to closely track sight
+                ["DistanceUpdateInterval"] = 0.2, -- How often distance tracked units are updated
+                ["SightUpdateInterval"] = 0.2, -- How often sight tracked units are updated
+                ["MinDistanceTracking"] = 25, -- The minimum distance to start closely tracking distance
+                ["MaxDistanceTracking"] = 50, -- The maxmimum distance to start closely tracking distance
+                ["MaxSightTracking"] = 50 -- The maximum distance to closely track sight
             },
             ["CastWhen"] = "Mouse Up", -- Mouse Up, Mouse Down
             ["CastWhenKey"] = "Key Up", -- Key Up, Key Down
@@ -295,6 +295,32 @@ function SetDefaults()
                         end
                         if options["ChosenProfiles"] and not options["ChosenProfiles"]["Enemy"] then
                             upgraded["ChosenProfiles"]["Enemy"] = "Enemy"
+                        end
+                        upgraded["OptionsVersion"] = self.version
+                        return upgraded
+                    end,
+                    shouldUpgrade = function(self, options)
+                        return options.OptionsVersion < self.version
+                    end
+                },
+                { -- nopevibecode fork 1.1.4: cheaper range and sight tracking. Only values left at the old defaults change.
+                    version = 5,
+                    upgrade = function(self, options)
+                        local upgraded = util.CloneTable(options, true)
+                        local tracking = upgraded["Tracking"]
+                        if tracking then
+                            local oldToNew = {
+                                ["DistanceUpdateInterval"] = {0.1, 0.2},
+                                ["SightUpdateInterval"] = {0.1, 0.2},
+                                ["MinDistanceTracking"] = {0, 25},
+                                ["MaxDistanceTracking"] = {80, 50},
+                                ["MaxSightTracking"] = {80, 50}
+                            }
+                            for key, values in pairs(oldToNew) do
+                                if tracking[key] == values[1] then
+                                    tracking[key] = values[2]
+                                end
+                            end
                         end
                         upgraded["OptionsVersion"] = self.version
                         return upgraded

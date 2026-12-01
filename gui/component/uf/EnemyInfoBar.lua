@@ -17,7 +17,10 @@ local CAST_GRACE_TIME = 0.2 -- Keep a finished cast shown briefly in case its CA
 local FONT = "Fonts\\FRIZQT__.TTF"
 
 local activeCasts = {} -- Key: caster GUID | Value: {spellID, name, icon, startTime, endTime, channel, targetGUID, failedAt}
-local infoBars = {}
+local infoBars = {} -- Every attached bar
+local activeBars = {} -- Bars with a height, the only ones updated
+local activeBarsDirty = true
+local classByGuid = {} -- Classes don't change, so they're looked up once per GUID
 local autoShotName
 
 local function IsInIncomingList(ui)
@@ -89,6 +92,7 @@ function PTEnemyInfoBar.Layout(ui)
     local height = profile.InfoBarHeight or 0
     local frame = info.frame
     info.height = height
+    activeBarsDirty = true
     if height <= 0 or not util.IsSuperWowPresent() then
         info.height = 0
         frame:Hide()
@@ -145,8 +149,7 @@ local function HideCast(info)
     info.castShown = false
 end
 
-local function UpdateCast(info, unit, time)
-    local guid = UnitGUID(unit)
+local function UpdateCast(info, guid, time)
     local cast = guid and activeCasts[guid]
     if cast then
         if cast.failedAt then
@@ -223,23 +226,31 @@ local function UpdateTarget(info, unit)
     info.targetsYou = targetsYou
 end
 
-local function UpdateInfoBar(info, time, updateTargets)
+local function GetCachedClass(guid)
+    local class = classByGuid[guid]
+    if not class then
+        class = util.GetClass(guid)
+        classByGuid[guid] = class
+    end
+    return class
+end
+
+-- The cast bar is animated every tick but only while a cast is shown or active.
+-- Everything else (visibility, class, target, background, border) refreshes on the slow tick.
+local function UpdateInfoBar(info, time, slowUpdate)
     local ui = info.ui
-    if info.height <= 0 or not ui:IsShown() then
+    if not ui:IsShown() then
         return
     end
-    local profile = ui:GetProfile()
-    local unit = ui:GetResolvedUnit() -- The GUID for custom units like "enemy1"
-    local visible = unit and UnitExists(unit) and not IsInIncomingList(ui)
 
-    local isCaster = visible and profile.ShowEnemyCasts ~= false and CASTER_CLASSES[util.GetClass(unit)]
-    if isCaster then
-        UpdateCast(info, unit, time)
-    elseif info.castShown then
-        HideCast(info)
-    end
+    if slowUpdate then
+        local profile = ui:GetProfile()
+        local unit = ui:GetResolvedUnit() -- The GUID for custom units like "enemy1"
+        local visible = unit and UnitExists(unit) and not IsInIncomingList(ui)
+        local guid = visible and UnitGUID(unit) or nil
+        info.guid = guid
+        info.isCaster = (guid and profile.ShowEnemyCasts ~= false and CASTER_CLASSES[GetCachedClass(guid)]) and true or false
 
-    if updateTargets then
         if visible and profile.ShowEnemyTarget ~= false then
             UpdateTarget(info, unit)
         else
@@ -249,28 +260,36 @@ local function UpdateInfoBar(info, time, updateTargets)
             end
             info.targetsYou = false
         end
-    end
 
-    -- The strip's background marks the cast bar space for casters
-    local backgroundState = isCaster and 1 or 0
-    if backgroundState ~= info.backgroundState then
-        info.backgroundState = backgroundState
-        if backgroundState == 1 then
-            info.background:SetTexture(0, 0, 0, 0.55)
-            info.background:Show()
-        else
-            info.background:Hide()
+        -- The strip's background marks the cast bar space for casters
+        local backgroundState = info.isCaster and 1 or 0
+        if backgroundState ~= info.backgroundState then
+            info.backgroundState = backgroundState
+            if backgroundState == 1 then
+                info.background:SetTexture(0, 0, 0, 0.55)
+                info.background:Show()
+            else
+                info.background:Hide()
+            end
+        end
+
+        -- Red border around the frame when the unit targets you
+        if info.targetsYou ~= info.borderShown then
+            info.borderShown = info.targetsYou
+            if info.targetsYou then
+                info.targetsYouBorder:Show()
+            else
+                info.targetsYouBorder:Hide()
+            end
         end
     end
 
-    -- Red border around the frame when the unit targets you
-    if info.targetsYou ~= info.borderShown then
-        info.borderShown = info.targetsYou
-        if info.targetsYou then
-            info.targetsYouBorder:Show()
-        else
-            info.targetsYouBorder:Hide()
+    if info.isCaster then
+        if info.castShown or (info.guid and activeCasts[info.guid]) then
+            UpdateCast(info, info.guid, time)
         end
+    elseif info.castShown then
+        HideCast(info)
     end
 end
 
@@ -330,7 +349,16 @@ updater:SetScript("OnUpdate", function()
     if updateTargets then
         nextTargetUpdate = time + TARGET_UPDATE_INTERVAL
     end
-    for _, info in ipairs(infoBars) do
+    if activeBarsDirty then
+        activeBarsDirty = false
+        util.ClearTable(activeBars)
+        for _, info in ipairs(infoBars) do
+            if info.height > 0 then
+                table.insert(activeBars, info)
+            end
+        end
+    end
+    for _, info in ipairs(activeBars) do
         UpdateInfoBar(info, time, updateTargets)
     end
 end)

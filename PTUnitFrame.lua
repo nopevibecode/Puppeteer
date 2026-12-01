@@ -1032,8 +1032,10 @@ function PTUnitFrame:UpdateAuras()
     end
 
     local cache = self:GetCache()
+    local showEnemyBuffs = profile.ShowEnemyBuffs ~= false
+    local showEnemyDebuffs = profile.ShowEnemyDebuffs ~= false
 
-    if cache.HasImportantDebuff then
+    if cache.HasImportantDebuff and not (enemy and not showEnemyDebuffs) then
         if not self.highlightBorder then
             self.highlightBorder = PTGuiLib.Get("puppeteer_highlight_border")
             self.highlightBorder:AttachToUnitFrame(self)
@@ -1049,7 +1051,7 @@ function PTUnitFrame:UpdateAuras()
 
     local buffs = compost:GetTable() -- Buffs that are tracked because of matching name
     for name, array in pairs(cache.BuffsMap) do
-        if trackedBuffs[name] or enemy then
+        if (enemy and showEnemyBuffs) or (not enemy and trackedBuffs[name]) then
             util.AppendArrayElements(buffs, array)
         end
     end
@@ -1065,7 +1067,11 @@ function PTUnitFrame:UpdateAuras()
     local debuffs = compost:GetTable() -- Debuffs that are tracked because of matching name, later combined with typed debuffs
     local typedDebuffs = compost:GetTable() -- Debuffs that are tracked because it's a tracked type (like "Magic" or "Disease")
     for name, array in pairs(cache.DebuffsMap) do
-        if trackedDebuffs[name] or enemy then
+        if enemy then
+            if showEnemyDebuffs then
+                util.AppendArrayElements(debuffs, array)
+            end
+        elseif trackedDebuffs[name] then
             util.AppendArrayElements(debuffs, array)
         else
             -- Check if debuff is a tracked type

@@ -20,3 +20,9 @@ Changes in the nopevibecode fork of [OldManAlpha/Puppeteer](https://github.com/O
 - Info bar is taller (14 px in Enemy, 12 px in Enemy (Small)), and an enemy targeting you gets a red border around its whole frame instead of a red strip.
 - Enemy styles now sort by Distance by default, so the range windows apply without changing Sort Units By.
 - PvP Tracking also finds enemy players through SuperWoW's raw combat log (`RAW_COMBATLOG`), beyond nameplate range.
+- Style options **Show Enemy Buffs** and **Show Enemy Debuffs** (Style Overrides) hide auras on enemy frames.
+- Performance:
+  - Range and sight tracking default to every 0.2s for units between 25 and 50 yds (was every 0.1s for 0 to 80 yds). Existing characters are upgraded only where they still had the old defaults.
+  - Combat log enemy detection skips GUIDs that aren't hostile players for 10 seconds.
+  - The enemy info bar only updates frames that show it, animates the cast bar only while casting, and caches classes.
+- Fixed the in-combat enemy tracker leaving stale enemies listed and catching up after loading screens.

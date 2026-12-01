@@ -29,6 +29,10 @@ local PVP_UNSEEN_TIMEOUT = 5
 local PVP_UPDATE_INTERVAL = 0.5
 
 local pvpLastSeen = {} -- Key: GUID | Value: Last time the enemy was seen in range
+-- Combat log GUIDs that aren't hostile players (friends, NPCs, pets) are skipped for a while, since raids log constantly
+local COMBATLOG_SKIP_TIME = 10
+local combatLogSkipUntil = {} -- Key: GUID | Value: Time until which the GUID is skipped
+local nextCombatLogSkipCleanup = 0
 local notNameplates = {} -- WorldFrame children known not to be nameplates
 local getPreciseDistance = util.CanClientGetPreciseDistance(true) and util.GetDistanceTo or nil
 
@@ -76,10 +80,27 @@ local function ScanNameplates()
     end
 end
 
+local function TryAddCombatLogGuid(guid, time)
+    local skipUntil = combatLogSkipUntil[guid]
+    if skipUntil and skipUntil > time then
+        return
+    end
+    if UnitExists(guid) and (not UnitIsPlayer(guid) or not UnitCanAttack("player", guid)) then
+        combatLogSkipUntil[guid] = time + COMBATLOG_SKIP_TIME
+        return
+    end
+    TryAddPvPEnemy(guid)
+end
+
 local function PvP_OnEvent()
     if event == "RAW_COMBATLOG" then -- arg2: the combat log text with GUIDs instead of names
+        local time = GetTime()
+        if time > nextCombatLogSkipCleanup then
+            nextCombatLogSkipCleanup = time + 60
+            util.ClearTable(combatLogSkipUntil)
+        end
         for guid in string.gfind(arg2 or "", "0x%x+") do
-            TryAddPvPEnemy(guid)
+            TryAddCombatLogGuid(guid, time)
         end
         return
     end
@@ -189,7 +210,7 @@ local EnemyTracker_OnUpdate = function()
         return
     end
     if GetTime() > nextUpdate then
-        nextUpdate = nextUpdate + 0.25
+        nextUpdate = GetTime() + 0.25
 
         local enemyUnits = CustomUnitsMap["enemy"]
         if not enemyUnits then
@@ -205,7 +226,7 @@ local EnemyTracker_OnUpdate = function()
             end
         end
 
-        for i = lastIndex + 1, maxEnemies - lastIndex do
+        for i = lastIndex + 1, maxEnemies do -- Remove the irrelevant enemies after the last relevant one
             local enemyUnit = enemyUnits[i]
             if CustomUnitGUIDMap[enemyUnit] then
                 SetCustomUnitGuid(enemyUnit, nil)
