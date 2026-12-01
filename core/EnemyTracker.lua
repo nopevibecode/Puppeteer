@@ -21,7 +21,7 @@ or
 function() return true end
 
 -- PvP mode: track hostile players (no pets or NPCs) within 60 yds, in or out of combat.
--- Found through nameplates, their casts, target, mouseover and combat events.
+-- Found through nameplates, their casts, the raw combat log (SuperWoW), target, mouseover and combat events.
 -- Dropped when dead, past 62 yds, or not visible for 5 seconds.
 local PVP_ADD_RANGE = 60
 local PVP_DROP_RANGE = 62
@@ -77,6 +77,12 @@ local function ScanNameplates()
 end
 
 local function PvP_OnEvent()
+    if event == "RAW_COMBATLOG" then -- arg2: the combat log text with GUIDs instead of names
+        for guid in string.gfind(arg2 or "", "0x%x+") do
+            TryAddPvPEnemy(guid)
+        end
+        return
+    end
     local guid
     if event == "PLAYER_TARGET_CHANGED" then
         guid = UnitGUID("target")
@@ -132,7 +138,7 @@ f:SetScript("OnEvent", function()
         PvP_OnEvent()
         return
     end
-    if event == "UNIT_CASTEVENT" then
+    if event == "UNIT_CASTEVENT" or event == "RAW_COMBATLOG" then
         return
     end
     local unit = arg1
@@ -215,6 +221,7 @@ function SetEnemyTrackingEnabled(trackEnemies)
         f:RegisterEvent("PLAYER_TARGET_CHANGED")
         f:RegisterEvent("UPDATE_MOUSEOVER_UNIT")
         f:RegisterEvent("UNIT_CASTEVENT")
+        f:RegisterEvent("RAW_COMBATLOG")
         f:SetScript("OnUpdate", EnemyTracker_OnUpdate)
     else
         f:UnregisterAllEvents()

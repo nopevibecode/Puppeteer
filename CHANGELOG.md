@@ -18,3 +18,5 @@ Changes in the nopevibecode fork of [OldManAlpha/Puppeteer](https://github.com/O
 - Added `/ptinfobar`, which prints what the enemy info bar sees, for troubleshooting.
 - Range windows for the Distance sort are now set per character in Options > Other: **Range Windows** (up to 5 limits in yds, 60 max, default `25, 45`), **Range Layout** (Separate: a column per window; Single: one column, closest window first) and **Hide Info In Last Window**.
 - Info bar is taller (14 px in Enemy, 12 px in Enemy (Small)), and an enemy targeting you gets a red border around its whole frame instead of a red strip.
+- Enemy styles now sort by Distance by default, so the range windows apply without changing Sort Units By.
+- PvP Tracking also finds enemy players through SuperWoW's raw combat log (`RAW_COMBATLOG`), beyond nameplate range.

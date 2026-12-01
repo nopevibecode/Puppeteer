@@ -670,6 +670,7 @@ function InitializeDefaultProfiles()
             ["Opacity"] = 70,
         },
         ["MaxUnitsInAxis"] = 10,
+        ["SortUnitsBy"] = "Distance",
         ["PowerBarHeight"] = 0,
         ["InfoBarHeight"] = 14,
         ["HealthBarHeight"] = 29,
