@@ -1368,7 +1368,9 @@ function CreateTab_Customize()
         "for caster classes, its cast bar. 0 hides it. Requires SuperWoW", "InfoBarHeight", 0, 20), SLIDER_ROW)
     rows:add(createDropdown("Cast Bar (Casters)", "Show a cast bar for caster classes in the info bar", "ShowEnemyCasts", {true, false}))
     rows:add(createDropdown("Target Name", "Show the unit's target in the info bar", "ShowEnemyTarget", {true, false}))
-    rows:add(createDropdown("Buffs", "Show buffs on enemy frames", "ShowEnemyBuffs", {true, false}))
+    rows:add(createDropdown("Buffs", {"Which buffs to show on enemy frames",
+        "Dispellable: only Magic buffs, the ones Dispel Magic (priest) and Purge (shaman) can remove"},
+        "EnemyBuffs", {"All", "Dispellable", "None"}))
     rows:add(createDropdown("Debuffs", "Show debuffs on enemy frames", "ShowEnemyDebuffs", {true, false}))
 
     SelectFrame(SelectedFrame)

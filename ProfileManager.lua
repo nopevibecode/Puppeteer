@@ -133,7 +133,8 @@ function InitializeDefaultProfiles()
         ["InfoBarHeight"] = 0, -- Strip under the health bar with the unit's target and cast bar (needs SuperWoW)
         ["ShowEnemyCasts"] = true, -- Cast bar for caster classes, in the info bar
         ["ShowEnemyTarget"] = true, -- Unit's target, in the info bar
-        ["ShowEnemyBuffs"] = true, -- Buffs on enemy frames
+        ["ShowEnemyBuffs"] = true, -- Replaced by EnemyBuffs (options version 7 converts it)
+        ["EnemyBuffs"] = "All", -- Buffs on enemy frames: "All", "Dispellable" (Magic only) or "None"
         ["ShowEnemyDebuffs"] = true, -- Debuffs on enemy frames
         ["IncomingHealText"] = {
             ["Outline"] = true,

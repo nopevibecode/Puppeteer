@@ -85,7 +85,7 @@ function SetDefaults()
         _G.PTGlobalOptions = {}
     end
     
-    local OPTIONS_VERSION = 6
+    local OPTIONS_VERSION = 7
 
     if PTOptions.OptionsVersion and (PTOptions.OptionsVersion > OPTIONS_VERSION) then
         LetsCrashOut()
@@ -356,6 +356,25 @@ function SetDefaults()
                         end
                         upgraded["StyleOverridesBackup"] = styleOverrides
                         upgraded["StyleOverrides"] = {}
+                        upgraded["OptionsVersion"] = self.version
+                        return upgraded
+                    end,
+                    shouldUpgrade = function(self, options)
+                        return options.OptionsVersion < self.version
+                    end
+                },
+                { -- nopevibecode fork: enemy buffs become All / Dispellable / None
+                    version = 7,
+                    upgrade = function(self, options)
+                        local upgraded = util.CloneTable(options, true)
+                        for _, overrides in pairs(upgraded["FrameOverrides"] or {}) do
+                            if overrides["ShowEnemyBuffs"] ~= nil then
+                                if overrides["ShowEnemyBuffs"] == false then
+                                    overrides["EnemyBuffs"] = "None"
+                                end
+                                overrides["ShowEnemyBuffs"] = nil
+                            end
+                        end
                         upgraded["OptionsVersion"] = self.version
                         return upgraded
                     end,

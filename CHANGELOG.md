@@ -32,3 +32,4 @@ Changes in the nopevibecode fork of [OldManAlpha/Puppeteer](https://github.com/O
 - Frames page rebuilt: a row of frame group buttons, then the group's settings split into Group, Layout, Size, Look, Range and Enemy tabs. Settings a group hasn't changed show the style's value. Dropdowns, sliders and text boxes use the flat style.
 - Dropdown lists opened from Puppeteer and Puppeteer's tooltips use the flat style too; other addons' menus keep the Blizzard look.
 - New **Performance** section (between Spell Tooltip and Advanced) to tune how often Puppeteer checks range, line of sight, enemies, the scoreboard, the cast bar and the distance sort. Changes apply right away; **Reset To Defaults** restores them.
+- Enemy buffs: **All**, **Dispellable** (Magic buffs only, the ones Dispel Magic and Purge remove) or **None**, in Frames > Enemy tab. A previous "buffs off" setting becomes None.

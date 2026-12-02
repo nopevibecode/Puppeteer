@@ -1019,6 +1019,9 @@ local enemyDebuffSorter = function(a, b)
     end
     return (a.time.startTime + a.time.duration) < (b.time.startTime + b.time.duration)
 end
+-- Buff types an enemy's buff can be removed by Dispel Magic (priest) or Purge (shaman), as the tooltip names them
+local DISPELLABLE_BUFF_TYPES = {["Magic"] = true, ["Magie"] = true, ["Magia"] = true, ["Магия"] = true, ["魔法"] = true}
+
 function PTUnitFrame:UpdateAuras()
     Puppeteer.StartTiming("UFUpdateAuras")
     local profile = self:GetProfile()
@@ -1032,7 +1035,7 @@ function PTUnitFrame:UpdateAuras()
     end
 
     local cache = self:GetCache()
-    local showEnemyBuffs = profile.ShowEnemyBuffs ~= false
+    local enemyBuffs = profile.EnemyBuffs or "All"
     local showEnemyDebuffs = profile.ShowEnemyDebuffs ~= false
 
     if cache.HasImportantDebuff and not (enemy and not showEnemyDebuffs) then
@@ -1051,7 +1054,17 @@ function PTUnitFrame:UpdateAuras()
 
     local buffs = compost:GetTable() -- Buffs that are tracked because of matching name
     for name, array in pairs(cache.BuffsMap) do
-        if (enemy and showEnemyBuffs) or (not enemy and trackedBuffs[name]) then
+        if enemy then
+            if enemyBuffs == "All" then
+                util.AppendArrayElements(buffs, array)
+            elseif enemyBuffs == "Dispellable" then
+                for _, buff in ipairs(array) do
+                    if DISPELLABLE_BUFF_TYPES[buff.type] then
+                        table.insert(buffs, buff)
+                    end
+                end
+            end
+        elseif trackedBuffs[name] then
             util.AppendArrayElements(buffs, array)
         end
     end
