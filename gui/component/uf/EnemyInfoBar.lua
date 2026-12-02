@@ -420,16 +420,21 @@ getfenv(0).SlashCmdList["PTBUFFS"] = function()
         out("No target")
         return
     end
-    out("Nampower GetSpellRecField: "..tostring(GetSpellRecField ~= nil))
+    out("Target: "..tostring(UnitName("target")).."  Nampower GetSpellRecField: "..tostring(GetSpellRecField ~= nil))
+    local count = 0
     for index = 1, 32 do
         local texture, stacks, id = UnitBuff("target", index)
         if not texture then
             break
         end
+        count = count + 1
         local name, tooltipType = util.GetAuraInfo("target", index, "Buff", id)
         local dispelType = PTUnitFrame.GetSpellDispelType(id)
         local dispellable = PTUnitFrame.IsDispellableBuff({id = id, type = tooltipType})
         out(index..". "..tostring(name).."  id="..tostring(id).."  dispel="..tostring(dispelType)
             .."  tooltip type='"..tostring(tooltipType).."'  -> "..(dispellable and "|cff66ff66dispellable|r" or "not dispellable"))
+    end
+    if count == 0 then
+        out(tostring(UnitName("target")).." has no buffs")
     end
 end
