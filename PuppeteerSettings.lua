@@ -85,7 +85,7 @@ function SetDefaults()
         _G.PTGlobalOptions = {}
     end
     
-    local OPTIONS_VERSION = 5
+    local OPTIONS_VERSION = 6
 
     if PTOptions.OptionsVersion and (PTOptions.OptionsVersion > OPTIONS_VERSION) then
         LetsCrashOut()
@@ -164,6 +164,7 @@ function SetDefaults()
                 ["Enemy"] = "Enemy"
             },
             ["StyleOverrides"] = {},
+            ["FrameOverrides"] = {}, -- Key: Frame group name | Value: Settings changed for that group, on top of its style
             ["FrameOptions"] = {},
             ["Scripts"] = {
                 ["OnLoad"] = "",
@@ -322,6 +323,31 @@ function SetDefaults()
                                 end
                             end
                         end
+                        upgraded["OptionsVersion"] = self.version
+                        return upgraded
+                    end,
+                    shouldUpgrade = function(self, options)
+                        return options.OptionsVersion < self.version
+                    end
+                },
+                { -- nopevibecode fork: settings are edited per frame group. Each style's overrides are copied to the
+                  -- frame groups using that style, then cleared from the style (a backup is kept).
+                    version = 6,
+                    upgrade = function(self, options)
+                        local upgraded = util.CloneTable(options, true)
+                        local styleOverrides = upgraded["StyleOverrides"] or {}
+                        local chosen = upgraded["ChosenProfiles"] or {}
+                        local frameDefaults = {["Party"] = "Default", ["Pets"] = "Default", ["Raid"] = "Small",
+                            ["Raid Pets"] = "Small", ["Target"] = "Long", ["Focus"] = "Default", ["Enemy"] = "Enemy"}
+                        upgraded["FrameOverrides"] = upgraded["FrameOverrides"] or {}
+                        for frame, defaultStyle in pairs(frameDefaults) do
+                            local style = chosen[frame] or defaultStyle
+                            if styleOverrides[style] and next(styleOverrides[style]) then
+                                upgraded["FrameOverrides"][frame] = util.CloneTable(styleOverrides[style], true)
+                            end
+                        end
+                        upgraded["StyleOverridesBackup"] = styleOverrides
+                        upgraded["StyleOverrides"] = {}
                         upgraded["OptionsVersion"] = self.version
                         return upgraded
                     end,
@@ -584,8 +610,30 @@ function GetSelectedProfileName(frame)
     return selected
 end
 
-function GetSelectedProfile(frame)
+-- The style a frame group is based on, without the group's own settings
+function GetStyleProfile(frame)
     return PTProfileManager.GetProfile(GetSelectedProfileName(frame))
+end
+
+-- A frame group's settings: its style, plus the settings changed for that group
+local frameProfiles = {} -- Key: Frame group name | Value: {base = style profile, profile = merged profile}
+function GetSelectedProfile(frame)
+    local base = GetStyleProfile(frame)
+    local overrides = PTOptions.FrameOverrides and PTOptions.FrameOverrides[frame]
+    if not overrides or not next(overrides) then
+        return base
+    end
+    local cached = frameProfiles[frame]
+    if cached and cached.base == base then
+        return cached.profile
+    end
+    local profile = PTUIProfile:New(base, overrides)
+    frameProfiles[frame] = {base = base, profile = profile}
+    return profile
+end
+
+function InvalidateFrameProfile(frame)
+    frameProfiles[frame] = nil
 end
 
 local function validateFrameOptionsExistence(frameName)

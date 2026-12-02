@@ -9,7 +9,7 @@ local SetOption = PuppeteerSettings.SetOption
 -- Settings window: a flat dark frame with a sidebar of sections. It keeps the tab API (CreateTab, GetTab,
 -- GetTabContainer, GetSelectedTab, SetSelectedTab) so the section builders and the rest of the addon work unchanged.
 local THEME = {
-    window = {0.071, 0.078, 0.098, 0.97},
+    window = {0.071, 0.078, 0.098, 1},
     sidebar = {0.09, 0.102, 0.125, 1},
     line = {0.15, 0.165, 0.2, 1},
     hover = {0.13, 0.145, 0.18, 1},
@@ -501,7 +501,7 @@ function CreateTab_Bindings()
         end)
 
     local addButton = PTGuiLib.Get("button", container)
-        :SetPoint("TOP", container, "TOP", 0, -445)
+        :SetPoint("BOTTOM", container, "BOTTOM", 0, 5)
         :SetSize(200, 25)
         :SetText("Add or Remove Buttons")
         :ApplyTooltip("Edit what buttons you can bind spells to")
@@ -785,8 +785,8 @@ function CreateTab_EnemyPvP()
         factory:doLayout(slider)
     end
 
-    local note = CreateLabel(container, "Cast bar, target, buffs and debuffs on enemy frames are style options: "..
-            "Frames, choose the Enemy group, then Style Overrides.")
+    local note = CreateLabel(container, "Cast bar, target, buffs and debuffs on enemy frames are in Frames, "..
+            "with the Enemy group selected.")
         :SetWidth(360)
         :SetPoint("BOTTOM", container, "BOTTOM", 0, 20)
 end
@@ -1056,13 +1056,15 @@ function CreateTab_Customize()
                 StyleDropdown:UpdateText()
                 AnchorDropdown:UpdateText()
                 UpdateFrameOptions()
+                SetSelectedStyleOverride(self.text)
             end
         })
         :SetText("Party")
     FrameDropdown = frameDropdown
     layout:column(3):layoutComponent(frameDropdown)
     local GetSelectedProfileName = PuppeteerSettings.GetSelectedProfileName
-    local styleDropdown = CreateLabeledDropdown(frameStyleContainer, "Choose Style", "The style of the frame")
+    local styleDropdown = CreateLabeledDropdown(frameStyleContainer, "Based On Style", 
+            {"The style this frame group starts from", "Settings changed below for this group are kept on top of it"})
         :SetWidth(150)
         :SetDynamicOptions(function(addOption, level, args)
             local profiles = PTProfileManager.GetProfileNames()
@@ -1108,6 +1110,7 @@ function CreateTab_Customize()
                 group:ApplyProfile()
 
                 gui:UpdateText()
+                SetSelectedStyleOverride(selectedFrame)
             end
         })
         :SetTextUpdater(function(self)
@@ -1197,46 +1200,39 @@ function CreateTab_Customize()
 
     local container = overrideContainer
 
-    local styleOverridesText = PTGuiLib.GetText(container, "Style Overrides")
+    local styleOverridesText = PTGuiLib.GetText(container, "Frame Settings")
         :SetFontSize(14)
         :SetPoint("TOP", container, "TOP", 0, -5)
-    local explainer = PTGuiLib.GetText(container, "Style Overrides are an inelegant, temporary measure to enable customization "..
-            "of commonly requested unit frame edits. Some settings may be visually incompatible with one another. "..
-            "This will be replaced in a future date with a system that is much more robust.\n\n"..
-            colorize("You must reload or relog for any changes to take effect!", 1, 0.5, 0.5))
+    local explainer = PTGuiLib.GetText(container, "These settings apply to the selected frame group only, on top of "..
+            "the style it's based on. Anything left on \"Use Style Default\" follows the style.\n\n"..
+            colorize("Reload or relog for changes to take effect.", 1, 0.5, 0.5))
         :SetPoint("TOP", styleOverridesText, "TOP", 0, -20)
         :SetWidth(360)
 
     local layout = NewLabeledColumnLayout(container, {160}, -120, 5)
 
-    local styleDropdown = CreateLabeledDropdown(container, "Edit Style", "The style to edit the overrides of")
-        :SetWidth(160)
-        :SetText("Default")
-        :SetDynamicOptions(function(addOption, level, args)
-            local profiles = PTProfileManager.GetProfileNames()
-            for _, profile in ipairs(profiles) do
-                addOption("text", profile,
-                    "initFunc", args.initFunc,
-                    "func", args.func)
-            end
-        end, {
-            initFunc = function(self, gui)
-                self.checked = gui:GetText() == self.text
-            end,
-            func = function(self)
-                SetSelectedStyleOverride(self.text)
-            end
-        })
-    layout:offset(-65, 0):layoutComponent(styleDropdown)
+    local overrideInfo = PTGuiLib.GetText(container, "")
+    layout:offset(-65, 0):layoutComponent(overrideInfo)
     layout:offset(65, 0)
-    StyleOverrideDropdown = styleDropdown
-    SetSelectedStyleOverride(PTProfileManager.DEFAULT_PROFILE_NAME)
+    StyleOverrideInfo = overrideInfo
+
+    local resetButton = PTGuiLib.Get("button", container)
+        :SetPoint("TOPLEFT", container, "TOPLEFT", 95, -150)
+        :SetSize(150, 22)
+        :SetText("Reset To Style")
+        :OnClick(function()
+            PTOptions.FrameOverrides[CurrentStyleOverride] = {}
+            PuppeteerSettings.InvalidateFrameProfile(CurrentStyleOverride)
+            PopulateStyleOverrides()
+        end)
+    resetButton:ApplyTooltip({"Clear every setting changed for this frame group", "It then follows its style again"})
 
     local reloadUI = PTGuiLib.Get("button", container)
-        :SetPoint("LEFT", styleDropdown, "RIGHT", 10, 0)
-        :SetSize(100, 20)
+        :SetPoint("LEFT", resetButton, "RIGHT", 10, 0)
+        :SetSize(100, 22)
         :SetText("Reload UI")
         :OnClick(ReloadUI)
+    layout:offset(0, -30)
 
     local function add(component, offsetY)
         if component:Type() == "checkbox" then
@@ -1285,7 +1281,7 @@ function CreateTab_Customize()
     add(createSlider("Health Bar Height", {"The height of the health bar", visualIssues}, "HealthBarHeight", 1, 100))
     add(createSlider("Power Bar Height", {"The height of the power bar", visualIssues}, "PowerBarHeight", 1, 100))
     add(createSlider("Aura Tracker Height", {"The height of tracked auras", visualIssues}, "AuraTracker.Height", 0, 50))
-    PopulateStyleOverrides()
+    SetSelectedStyleOverride(FrameDropdown:GetText())
 end
 
 function UpdateFrameOptions()
@@ -1346,7 +1342,7 @@ function CreateStyleOverrideSlider(text, tooltip, optionLoc, min, max)
         if checkbox:GetChecked() then
             slider:Show()
             if value == nil then
-                value = GetStyleOverride(PTProfileManager.GetDefaultProfile(CurrentStyleOverride), optionLoc)
+                value = GetStyleOverride(PuppeteerSettings.GetStyleProfile(CurrentStyleOverride), optionLoc)
                 SetStyleOverride(GetSelectedStyleOverride(), optionLoc, value)
             end
             slider:SetValue(value)
@@ -1364,16 +1360,21 @@ function CreateStyleOverrideSlider(text, tooltip, optionLoc, min, max)
     return checkbox
 end
 
+-- The settings being edited belong to a frame group (CurrentStyleOverride holds its name)
 function GetSelectedStyleOverride()
-    return PTOptions.StyleOverrides[CurrentStyleOverride]
+    if not PTOptions.FrameOverrides[CurrentStyleOverride] then
+        PTOptions.FrameOverrides[CurrentStyleOverride] = {}
+    end
+    return PTOptions.FrameOverrides[CurrentStyleOverride]
 end
 
-function SetSelectedStyleOverride(style)
-    CurrentStyleOverride = style
-    if not PTOptions.StyleOverrides[CurrentStyleOverride] then
-        PTOptions.StyleOverrides[CurrentStyleOverride] = {}
+function SetSelectedStyleOverride(frame)
+    CurrentStyleOverride = frame
+    GetSelectedStyleOverride()
+    if StyleOverrideInfo then
+        StyleOverrideInfo:SetText("Settings for "..colorize(frame, 0.88, 0.64, 0.24)..", based on style "..
+            colorize(PuppeteerSettings.GetSelectedProfileName(frame), 0.88, 0.64, 0.24))
     end
-    StyleOverrideDropdown:SetText(style)
     PopulateStyleOverrides()
 end
 
@@ -1403,6 +1404,9 @@ end
 function SetStyleOverride(style, location, value)
     local optionTable, location = TraverseOverride(style, location)
     optionTable[location] = value
+    if CurrentStyleOverride then
+        PuppeteerSettings.InvalidateFrameProfile(CurrentStyleOverride)
+    end
 end
 
 function CreateTab_About()
