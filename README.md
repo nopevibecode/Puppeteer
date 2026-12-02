@@ -1,6 +1,5 @@
 # Puppeteer
 
-<img align="right" width="40%" src="https://i.imgur.com/hKjSAd5.jpeg">
 Puppeteer, formerly HealersMate, is a unit frames addon for World of Warcraft Vanilla 1.12 that strives to be an alternative to modern WoW's VuhDo, Cell, or Healbot. Its features are tailored for healers, but can be a viable unit frames addon for any class and spec.
 
 ### Features
@@ -64,29 +63,12 @@ This is the [nopevibecode](https://github.com/nopevibecode/Puppeteer) fork of [O
 <br clear="all">
 
 ### Simple, Yet Advanced Bindings
-<img align="right" width="36%" src="https://i.imgur.com/KoFygXv.png">
 
 Puppeteer boasts the ability to bind mouse clicks, the mouse wheel, and keys to any combination of Shift/Ctrl/Alt modifiers. You can bind spells, macros, items, custom Lua scripts, and menus which contain multiple bindings. **Use the `/pt` command to open the configuration menu.**
-<p align="left">
-  <img src="https://i.imgur.com/iglcV7z.png" width=30% align="top">
-  <img src="https://i.imgur.com/7iIQTkk.png" width=30% align="top">
-</p>
-<p align="left">
-  <img src="https://i.imgur.com/VW0BAYg.png" width=30% align="top">
-</p>
-<p align="left">
-  <img src="https://i.imgur.com/v6GWN9r.png" width=30% align="top">
-  <img src="https://i.imgur.com/rOh9k9L.png" width=25% align="top">
-</p>
-<br clear="all">
 
 ### View Spells at a Glance
 
 When hovering over a player, a tooltip is displayed showing you your current power, what spells you have bound, and their power cost.
-
-<p align="left">
-  <img src="https://i.imgur.com/ZfChKaQ.png" width=40% align="top">
-</p>
 
 ### Client Mods That Enhance Puppeteer
 
@@ -127,4 +109,4 @@ Tentative, this could change at any time.
 - [i2ichardt](https://github.com/i2ichardt) - Original HealersMate Author
 - Turtle WoW Community - Answers to addon development questions
 - [Shagu](https://github.com/shagu) - Utility functions, providing a wealth of research material, and general inspiration
-- @blondieart (Discord) - Created the art at the top of this page
+- @blondieart (Discord) - Original Puppeteer artwork
