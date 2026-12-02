@@ -245,6 +245,7 @@ function Init()
     CreateTab_Options_Casting(Section("Casting"))
     CreateTab_EnemyPvP()
     CreateTab_Options_SpellsTooltip(Section("Spell Tooltip"))
+    CreateTab_Performance()
     CreateTab_Options_Advanced(Section("Advanced"))
     CreateTab_Options_Mods(Section("Mods"))
     CreateTab_About()
@@ -1353,6 +1354,154 @@ function CreateTab_Customize()
 
     SelectFrame(SelectedFrame)
     SelectTheme(1)
+end
+
+-- Performance: how often Puppeteer checks things. Lower = more responsive, but more work per second.
+local TRACKING_DEFAULTS = {EvaluateInterval = 1.25, DistanceUpdateInterval = 0.2, SightUpdateInterval = 0.2,
+    MinDistanceTracking = 25, MaxDistanceTracking = 50, MaxSightTracking = 50}
+local PERFORMANCE_DEFAULTS = {EnemyUpdateInterval = 0.5, ScoreboardInterval = 10, CombatLogSkipTime = 10,
+    InfoBarCastInterval = 0.03, InfoBarTargetInterval = 0.2, DistanceSortInterval = 0.5}
+
+function CreateTab_Performance()
+    local container = TabFrame:CreateTab("Performance")
+    local handle = container:GetHandle()
+
+    local intro = CreateLabel(container, "How often Puppeteer checks things. Lower values react faster but cost more "..
+            "work every second, mostly felt in raids and battlegrounds. Changes apply right away.")
+        :SetWidth(480)
+        :SetPoint("TOP", handle, "TOP", 0, -12)
+
+    local pages = {}
+    local tabs = {}
+    local function SelectPage(index)
+        for i, page in ipairs(pages) do
+            if i == index then
+                page:Show()
+            else
+                page:Hide()
+            end
+            tabs[i]:SetSelected(i == index)
+        end
+    end
+    local tabLine = handle:CreateTexture(nil, "BORDER")
+    tabLine:SetHeight(1)
+    tabLine:SetPoint("TOPLEFT", handle, "TOPLEFT", 16, -80)
+    tabLine:SetPoint("TOPRIGHT", handle, "TOPRIGHT", -16, -80)
+    tabLine:SetTexture(0.15, 0.165, 0.2, 1)
+    for i, name in ipairs({"Range & Sight", "Enemies"}) do
+        local index = i
+        local tab = CreateThemeTab(handle, name)
+        tab:SetWidth(110)
+        tab:SetPoint("BOTTOMLEFT", handle, "TOPLEFT", 16 + (i - 1) * 112, -80)
+        tab:SetScript("OnClick", function()
+            PlaySound("igMainMenuOptionCheckBoxOn")
+            SelectPage(index)
+        end)
+        tabs[i] = tab
+        local page = PTGuiContainer:New(nil, handle)
+        page:SetPoint("TOPLEFT", handle, "TOPLEFT", 0, -88)
+        page:SetPoint("BOTTOMRIGHT", handle, "BOTTOMRIGHT", 0, 44)
+        page:Hide()
+        pages[i] = page
+    end
+
+    local sliders = {} -- {slider, getter} to refresh after a reset
+    local function AddSlider(page, rows, text, tooltip, getter, setter, min, max, step)
+        local slider = CreateLabeledSlider(page, text, tooltip)
+        slider:SetMinMaxValues(min, max)
+        slider:SetValueStep(step)
+        slider:SetValue(getter())
+        slider:GetSlider():SetNumberedText()
+        slider:GetSlider():HookScript("OnValueChanged", function()
+            setter(slider:GetSlider():GetValue())
+        end)
+        rows:add(slider, 44)
+        table.insert(sliders, {slider = slider, getter = getter})
+    end
+    local function ApplyTracking()
+        if Puppeteer.LoadTrackingOptions then
+            Puppeteer.LoadTrackingOptions()
+        end
+    end
+    -- Interval options are stored in seconds and shown in milliseconds
+    local function TrackingMs(key)
+        return function() return math.floor((PTOptions.Tracking[key] or TRACKING_DEFAULTS[key]) * 1000 + 0.5) end,
+            function(value) PTOptions.Tracking[key] = value / 1000; ApplyTracking() end
+    end
+    local function TrackingYards(key)
+        return function() return PTOptions.Tracking[key] or TRACKING_DEFAULTS[key] end,
+            function(value) PTOptions.Tracking[key] = value; ApplyTracking() end
+    end
+    local function PerformanceValue(key, scale)
+        return function() return math.floor((PTOptions.Performance[key] or PERFORMANCE_DEFAULTS[key]) * scale + 0.5) end,
+            function(value) PTOptions.Performance[key] = value / scale end
+    end
+
+    local page = pages[1]
+    local rows = NewRowLayout(page)
+    local get, set = TrackingMs("DistanceUpdateInterval")
+    AddSlider(page, rows, "Distance Check (ms)", {"How often units in the close tracking range get their distance updated",
+        "Drives range fading and distance text"}, get, set, 50, 1000, 50)
+    get, set = TrackingMs("SightUpdateInterval")
+    AddSlider(page, rows, "Line of Sight Check (ms)", {"How often line of sight is checked for close units",
+        "Line of sight is the most expensive check"}, get, set, 50, 1000, 50)
+    get, set = TrackingMs("EvaluateInterval")
+    AddSlider(page, rows, "Full Re-check (ms)", {"How often every unit is re-checked to decide which ones to follow closely",
+        "Units outside the close range update at this pace"}, get, set, 250, 5000, 250)
+    get, set = TrackingYards("MinDistanceTracking")
+    AddSlider(page, rows, "Close Range From (yd)", {"Units closer than this are not followed closely",
+        "Range only changes around spell ranges, usually 30 to 40 yards"}, get, set, 0, 100, 1)
+    get, set = TrackingYards("MaxDistanceTracking")
+    AddSlider(page, rows, "Close Range To (yd)", "Units farther than this are not followed closely", get, set, 0, 100, 1)
+    get, set = TrackingYards("MaxSightTracking")
+    AddSlider(page, rows, "Line of Sight Up To (yd)", "Line of sight is only checked for units closer than this",
+        get, set, 0, 100, 1)
+
+    page = pages[2]
+    rows = NewRowLayout(page)
+    get, set = PerformanceValue("EnemyUpdateInterval", 1000)
+    AddSlider(page, rows, "Enemy Tracking (ms)", {"PvP tracking: how often listed enemies are re-checked and nameplates "..
+        "scanned", "Also how fast enemies that came into range get listed"}, get, set, 100, 2000, 100)
+    get, set = PerformanceValue("ScoreboardInterval", 1)
+    AddSlider(page, rows, "Scoreboard Check (s)", {"Battlegrounds: how often the scoreboard is compared with known enemies",
+        "Decides when the combat log needs to be read"}, get, set, 2, 60, 1)
+    get, set = PerformanceValue("CombatLogSkipTime", 1)
+    AddSlider(page, rows, "Combat Log Skip (s)", {"How long someone who isn't an enemy player is ignored in the combat log",
+        "Higher means less work in raids, but a duel opponent can take longer to appear"}, get, set, 0, 60, 1)
+    get, set = PerformanceValue("InfoBarCastInterval", 1000)
+    AddSlider(page, rows, "Cast Bar Refresh (ms)", {"How often a cast bar in progress is redrawn",
+        "Only costs anything while an enemy is casting"}, get, set, 10, 200, 10)
+    get, set = PerformanceValue("InfoBarTargetInterval", 1000)
+    AddSlider(page, rows, "Enemy Target Refresh (ms)", "How often the target shown under each enemy is updated",
+        get, set, 50, 1000, 50)
+    get, set = PerformanceValue("DistanceSortInterval", 1000)
+    AddSlider(page, rows, "Range Window Re-sort (ms)", "How often units sorted by distance can move between range windows",
+        get, set, 100, 2000, 100)
+
+    local footerLine = handle:CreateTexture(nil, "BORDER")
+    footerLine:SetHeight(1)
+    footerLine:SetPoint("BOTTOMLEFT", handle, "BOTTOMLEFT", 16, 42)
+    footerLine:SetPoint("BOTTOMRIGHT", handle, "BOTTOMRIGHT", -16, 42)
+    footerLine:SetTexture(0.15, 0.165, 0.2, 1)
+    local resetButton = PTGuiLib.Get("button", container)
+        :SetPoint("BOTTOMRIGHT", handle, "BOTTOMRIGHT", -16, 10)
+        :SetSize(130, 24)
+        :SetText("Reset To Defaults")
+        :OnClick(function()
+            for key, value in pairs(TRACKING_DEFAULTS) do
+                PTOptions.Tracking[key] = value
+            end
+            for key, value in pairs(PERFORMANCE_DEFAULTS) do
+                PTOptions.Performance[key] = value
+            end
+            ApplyTracking()
+            for _, entry in ipairs(sliders) do
+                entry.slider:SetValue(entry.getter())
+            end
+        end)
+    resetButton:ApplyTooltip("Put every value on this page back to its default")
+
+    SelectPage(1)
 end
 
 function UpdateFrameOptions()

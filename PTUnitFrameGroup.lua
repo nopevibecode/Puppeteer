@@ -53,6 +53,12 @@ local MAX_DISTANCE_LIMIT = 60
 local DISTANCE_BAND_MARGIN = 1 -- Yards past a limit before a unit changes window, prevents flickering
 local DISTANCE_SORT_INTERVAL = 0.5
 
+-- Timings tunable in Settings > Performance (saved per character)
+local function Perf(key, default)
+    local performance = PTOptions and PTOptions.Performance
+    return performance and performance[key] or default
+end
+
 local parsedLimitsText
 local parsedLimits = DEFAULT_DISTANCE_LIMITS
 
@@ -634,7 +640,7 @@ distanceSortUpdater:SetScript("OnUpdate", function()
     if time < nextDistanceSort then
         return
     end
-    nextDistanceSort = time + DISTANCE_SORT_INTERVAL
+    nextDistanceSort = time + Perf("DistanceSortInterval", DISTANCE_SORT_INTERVAL)
     local groups = Puppeteer.UnitFrameGroups
     if not groups then
         return

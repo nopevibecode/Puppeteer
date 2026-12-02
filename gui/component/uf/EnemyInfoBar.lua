@@ -16,6 +16,12 @@ local FAIL_DISPLAY_TIME = 0.6
 local CAST_GRACE_TIME = 0.2 -- Keep a finished cast shown briefly in case its CAST event arrives late
 local FONT = "Fonts\\FRIZQT__.TTF"
 
+-- Timings tunable in Settings > Performance (saved per character)
+local function Perf(key, default)
+    local performance = PTOptions and PTOptions.Performance
+    return performance and performance[key] or default
+end
+
 local activeCasts = {} -- Key: caster GUID | Value: {spellID, name, icon, startTime, endTime, channel, targetGUID, failedAt}
 local infoBars = {} -- Every attached bar
 local activeBars = {} -- Bars with a height, the only ones updated
@@ -344,10 +350,10 @@ updater:SetScript("OnUpdate", function()
     if time < nextCastUpdate then
         return
     end
-    nextCastUpdate = time + CAST_UPDATE_INTERVAL
+    nextCastUpdate = time + Perf("InfoBarCastInterval", CAST_UPDATE_INTERVAL)
     local updateTargets = time >= nextTargetUpdate
     if updateTargets then
-        nextTargetUpdate = time + TARGET_UPDATE_INTERVAL
+        nextTargetUpdate = time + Perf("InfoBarTargetInterval", TARGET_UPDATE_INTERVAL)
     end
     if activeBarsDirty then
         activeBarsDirty = false

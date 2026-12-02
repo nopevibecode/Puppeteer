@@ -143,6 +143,14 @@ function SetDefaults()
                 ["MaxDistanceTracking"] = 50, -- The maxmimum distance to start closely tracking distance
                 ["MaxSightTracking"] = 50 -- The maximum distance to closely track sight
             },
+            ["Performance"] = { -- Timings of the enemy features, in seconds (Settings > Performance)
+                ["EnemyUpdateInterval"] = 0.5, -- PvP tracking: re-checks listed enemies and scans nameplates
+                ["ScoreboardInterval"] = 10, -- Battlegrounds: how often the scoreboard is compared with known enemies
+                ["CombatLogSkipTime"] = 10, -- How long a combat log GUID that isn't an enemy player is skipped
+                ["InfoBarCastInterval"] = 0.03, -- Cast bar animation
+                ["InfoBarTargetInterval"] = 0.2, -- Enemy target, class and visibility in the info bar
+                ["DistanceSortInterval"] = 0.5 -- How often units sorted by distance can change range window
+            },
             ["CastWhen"] = "Mouse Up", -- Mouse Up, Mouse Down
             ["CastWhenKey"] = "Key Up", -- Key Up, Key Down
             ["AutoResurrect"] = util.ResurrectionSpells[util.GetClass("player")] ~= nil,

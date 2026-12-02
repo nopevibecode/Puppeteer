@@ -28,6 +28,12 @@ local PVP_DROP_RANGE = 62
 local PVP_UNSEEN_TIMEOUT = 5
 local PVP_UPDATE_INTERVAL = 0.5
 
+-- Timings tunable in Settings > Performance (saved per character)
+local function Perf(key, default)
+    local performance = PTOptions and PTOptions.Performance
+    return performance and performance[key] or default
+end
+
 local pvpLastSeen = {} -- Key: GUID | Value: Last time the enemy was seen in range
 -- Combat log GUIDs that aren't hostile players (friends, NPCs, pets) are skipped for a while, since raids log constantly
 local COMBATLOG_SKIP_TIME = 10
@@ -202,7 +208,7 @@ local function TryAddCombatLogGuid(guid, time)
         return
     end
     if UnitExists(guid) and (not UnitIsPlayer(guid) or not UnitCanAttack("player", guid)) then
-        combatLogSkipUntil[guid] = time + COMBATLOG_SKIP_TIME
+        combatLogSkipUntil[guid] = time + Perf("CombatLogSkipTime", COMBATLOG_SKIP_TIME)
         return
     end
     TryAddPvPEnemy(guid)
@@ -239,7 +245,7 @@ local function PvP_OnUpdate()
     if time < nextPvPUpdate then
         return
     end
-    nextPvPUpdate = time + PVP_UPDATE_INTERVAL
+    nextPvPUpdate = time + Perf("EnemyUpdateInterval", PVP_UPDATE_INTERVAL)
 
     local enemyUnits = CustomUnitsMap["enemy"]
     if not enemyUnits then
@@ -278,7 +284,7 @@ local function PvP_OnUpdate()
     end
 
     if zoneKind == "battleground" and time > nextScoreboardRequest then
-        nextScoreboardRequest = time + SCOREBOARD_INTERVAL
+        nextScoreboardRequest = time + Perf("ScoreboardInterval", SCOREBOARD_INTERVAL)
         RequestBattlefieldScoreData()
     end
 
