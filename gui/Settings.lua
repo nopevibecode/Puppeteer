@@ -1019,6 +1019,8 @@ end
 -- Every setting below the Group theme is stored for the selected frame group only (see GetSelectedStyleOverride).
 local FRAME_ORDER = {"Party", "Pets", "Raid", "Raid Pets", "Target", "Focus", "Enemy"}
 local THEMES = {"Group", "Layout", "Size", "Look", "Range", "Enemy"}
+local ENEMY_THEME = 6
+local FRAMES_WITH_ENEMY_THEME = {["Target"] = true, ["Focus"] = true, ["Enemy"] = true}
 local ACCENT = {0.88, 0.64, 0.24}
 local CONTROL_X = 240 -- Where controls start; labels sit to their left
 local ROW_TOP = -14
@@ -1093,12 +1095,30 @@ function CreateTab_Customize()
     local container = TabFrame:CreateTab("Frames")
     local handle = container:GetHandle()
 
+    -- Declared here because selecting a frame also shows or hides the Enemy tab
+    local themePages = {}
+    local themeTabs = {}
+    local currentTheme = 1
+    local SelectTheme
+
     -- Frame group row
     local framePills = {}
     local function SelectFrame(name)
         SelectedFrame = name
         for frameName, pill in pairs(framePills) do
             pill:SetSelected(frameName == name)
+        end
+        -- The Enemy tab only makes sense for frames that show hostile units
+        local enemyTab = themeTabs[ENEMY_THEME]
+        if enemyTab then
+            if FRAMES_WITH_ENEMY_THEME[name] then
+                enemyTab:Show()
+            else
+                enemyTab:Hide()
+                if currentTheme == ENEMY_THEME then
+                    SelectTheme(1)
+                end
+            end
         end
         if StyleDropdown then
             StyleDropdown:UpdateText()
@@ -1127,9 +1147,8 @@ function CreateTab_Customize()
     end
 
     -- Theme tabs
-    local themePages = {}
-    local themeTabs = {}
-    local function SelectTheme(index)
+    SelectTheme = function(index)
+        currentTheme = index
         for i, page in ipairs(themePages) do
             if i == index then
                 page:Show()
