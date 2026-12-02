@@ -1019,8 +1019,34 @@ local enemyDebuffSorter = function(a, b)
     end
     return (a.time.startTime + a.time.duration) < (b.time.startTime + b.time.duration)
 end
--- Buff types an enemy's buff can be removed by Dispel Magic (priest) or Purge (shaman), as the tooltip names them
+-- Buffs that Dispel Magic (priest) and Purge (shaman) can remove from an enemy are the Magic ones.
+-- Nampower reads the spell's dispel type from the game data (1 = Magic); the tooltip's type text is a fallback.
 local DISPELLABLE_BUFF_TYPES = {["Magic"] = true, ["Magie"] = true, ["Magia"] = true, ["Магия"] = true, ["魔法"] = true}
+local DISPEL_TYPE_MAGIC = 1
+local spellDispelTypes = {} -- Key: Spell ID | Value: Dispel type, or false when unknown
+
+local function GetSpellDispelType(spellID)
+    if not spellID or not GetSpellRecField then
+        return nil
+    end
+    local cached = spellDispelTypes[spellID]
+    if cached == nil then
+        local ok, dispel = pcall(GetSpellRecField, spellID, "dispel")
+        cached = (ok and tonumber(dispel)) or false
+        spellDispelTypes[spellID] = cached
+    end
+    return cached or nil
+end
+PTUnitFrame.GetSpellDispelType = GetSpellDispelType
+
+local function IsDispellableBuff(buff)
+    local dispelType = GetSpellDispelType(buff.id)
+    if dispelType ~= nil then
+        return dispelType == DISPEL_TYPE_MAGIC
+    end
+    return DISPELLABLE_BUFF_TYPES[buff.type] == true
+end
+PTUnitFrame.IsDispellableBuff = IsDispellableBuff
 
 function PTUnitFrame:UpdateAuras()
     Puppeteer.StartTiming("UFUpdateAuras")
@@ -1059,7 +1085,7 @@ function PTUnitFrame:UpdateAuras()
                 util.AppendArrayElements(buffs, array)
             elseif enemyBuffs == "Dispellable" then
                 for _, buff in ipairs(array) do
-                    if DISPELLABLE_BUFF_TYPES[buff.type] then
+                    if IsDispellableBuff(buff) then
                         table.insert(buffs, buff)
                     end
                 end

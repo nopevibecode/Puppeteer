@@ -409,3 +409,27 @@ getfenv(0).SlashCmdList["PTINFOBAR"] = function()
     end
     out("Enemy frames shown: "..shownCount)
 end
+
+-- /ptbuffs: lists the target's buffs and whether Puppeteer considers them dispellable
+getfenv(0).SLASH_PTBUFFS1 = "/ptbuffs"
+getfenv(0).SlashCmdList["PTBUFFS"] = function()
+    local function out(msg)
+        DEFAULT_CHAT_FRAME:AddMessage("|cff88ccff[Buffs]|r "..msg)
+    end
+    if not UnitExists("target") then
+        out("No target")
+        return
+    end
+    out("Nampower GetSpellRecField: "..tostring(GetSpellRecField ~= nil))
+    for index = 1, 32 do
+        local texture, stacks, id = UnitBuff("target", index)
+        if not texture then
+            break
+        end
+        local name, tooltipType = util.GetAuraInfo("target", index, "Buff", id)
+        local dispelType = PTUnitFrame.GetSpellDispelType(id)
+        local dispellable = PTUnitFrame.IsDispellableBuff({id = id, type = tooltipType})
+        out(index..". "..tostring(name).."  id="..tostring(id).."  dispel="..tostring(dispelType)
+            .."  tooltip type='"..tostring(tooltipType).."'  -> "..(dispellable and "|cff66ff66dispellable|r" or "not dispellable"))
+    end
+end
