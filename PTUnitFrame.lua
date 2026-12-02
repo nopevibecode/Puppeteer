@@ -1095,6 +1095,18 @@ function PTUnitFrame:UpdateAuras()
         end
     end
 
+    -- When the game gives no buffs for an enemy player, use the Magic buffs seen in the combat log
+    if enemy and enemyBuffs ~= "None" and table.getn(buffs) == 0 and table.getn(cache.Buffs) == 0
+            and Puppeteer.EnemyLogBuffs then
+        local resolved = self:GetResolvedUnit()
+        local logged = resolved and UnitIsPlayer(resolved) and Puppeteer.EnemyLogBuffs.GetBuffs(UnitName(resolved))
+        if logged then
+            for _, buff in pairs(logged) do
+                table.insert(buffs, buff)
+            end
+        end
+    end
+
     if not enemy then
         table.sort(buffs, self.BuffSorter)
     end
@@ -1172,7 +1184,11 @@ function PTUnitFrame:ApplyAuraTooltip(auraFrame)
     tooltip:SetOwner(auraFrame, "ANCHOR_BOTTOMLEFT")
     local unit = self:GetResolvedUnit()
     if auraData then
-        if type == "Buff" then
+        if auraData.fromCombatLog then
+            tooltip:SetText(auraData.name, 1, 1, 1)
+            tooltip:AddLine("Magic", 0.2, 0.6, 1)
+            tooltip:AddLine("Seen in the combat log", 0.62, 0.64, 0.68)
+        elseif type == "Buff" then
             tooltip:SetUnitBuff(unit, index)
         else
             tooltip:SetUnitDebuff(unit, index)

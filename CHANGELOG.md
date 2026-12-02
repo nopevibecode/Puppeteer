@@ -33,3 +33,4 @@ Changes in the nopevibecode fork of [OldManAlpha/Puppeteer](https://github.com/O
 - Dropdown lists opened from Puppeteer and Puppeteer's tooltips use the flat style too; other addons' menus keep the Blizzard look.
 - New **Performance** section (between Spell Tooltip and Advanced) to tune how often Puppeteer checks range, line of sight, enemies, the scoreboard, the cast bar and the distance sort. Changes apply right away; **Reset To Defaults** restores them.
 - Enemy buffs: **All**, **Dispellable** (Magic buffs only, the ones Dispel Magic and Purge remove) or **None**, in Frames > Enemy tab. A previous "buffs off" setting becomes None.
+- Enemy players' Magic buffs cast during the fight are rebuilt from SuperWoW cast events and the combat log (gains, fades, removed, dies) when the server doesn't send enemy buffs. Buffs that were up before the enemy came near can't be seen. Their tooltip says "Seen in the combat log".

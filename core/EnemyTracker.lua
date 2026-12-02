@@ -430,3 +430,234 @@ getfenv(0).SlashCmdList["PTENEMIES"] = function()
 end
 
 RegisterCustomUnits("enemy", 40)
+
+
+-- Enemy buffs from the combat log. Some servers don't send enemy players' buffs to the client (UnitBuff returns
+-- nothing), so Magic buffs cast during the fight are rebuilt from what the client does see:
+-- - SuperWoW cast events: an enemy player casting a Magic buff on themselves or another enemy player (exact spell)
+-- - "X gains Y." lines for enemy players, and "fades", "is removed" and "dies" lines to clear them
+-- Buffs that were up before the enemy came near you can't be seen this way.
+EnemyLogBuffs = {}
+local LOG_BUFF_DEFAULT_DURATION = 30
+local LOG_BUFF_UPDATE_INTERVAL = 0.5
+local MISSING_ICON = "Interface\\Icons\\INV_Misc_QuestionMark"
+
+local logBuffs = {} -- Key: Unit name | Value: {Key: Buff name | Value: buff}
+local magicSpellByName = {} -- Key: Spell name | Value: Spell ID, learned from cast events
+
+-- Common purgeable buffs, used when a "gains" line names a buff whose cast wasn't seen
+local KNOWN_MAGIC_BUFFS = {
+    ["Power Word: Shield"] = {"Spell_Holy_PowerWordShield", 30},
+    ["Renew"] = {"Spell_Holy_Renew", 15},
+    ["Power Infusion"] = {"Spell_Holy_PowerInfusion", 15},
+    ["Inner Fire"] = {"Spell_Holy_InnerFire", 600},
+    ["Fear Ward"] = {"Spell_Holy_Excorcism", 600},
+    ["Ice Barrier"] = {"Spell_Ice_Lament", 60},
+    ["Mana Shield"] = {"Spell_Shadow_DetectLesserInvisibility", 60},
+    ["Arcane Power"] = {"Spell_Nature_Lightning", 15},
+    ["Presence of Mind"] = {"Spell_Nature_EnchantArmor", 30},
+    ["Fire Ward"] = {"Spell_Fire_FireArmor", 30},
+    ["Frost Ward"] = {"Spell_Frost_FrostWard", 30},
+    ["Blessing of Freedom"] = {"Spell_Holy_SealOfValor", 16},
+    ["Blessing of Protection"] = {"Spell_Holy_SealOfProtection", 10},
+    ["Divine Favor"] = {"Spell_Holy_Heal", 30},
+    ["Rejuvenation"] = {"Spell_Nature_Rejuvenation", 12},
+    ["Regrowth"] = {"Spell_Nature_ResistNature", 21},
+    ["Innervate"] = {"Spell_Nature_Lightning", 20},
+    ["Nature's Swiftness"] = {"Spell_Nature_RavenForm", 30},
+    ["Barkskin"] = {"Spell_Nature_StoneClawTotem", 15},
+    ["Lightning Shield"] = {"Spell_Nature_LightningShield", 600}
+}
+
+local function ToPattern(format)
+    if not format then
+        return nil
+    end
+    local pattern = string.gsub(format, "([%(%)%.%%%+%-%*%?%[%]%^%$])", "%%%1")
+    pattern = string.gsub(pattern, "%%%%s", "(.+)")
+    pattern = string.gsub(pattern, "%%%%d", "(%%d+)")
+    return "^"..pattern.."$"
+end
+local GAINS_PATTERN = ToPattern(AURAADDEDOTHERHELPFUL or "%s gains %s.")
+local FADES_PATTERN = ToPattern(AURAREMOVEDOTHER or "%s fades from %s.")
+local REMOVED_PATTERN = ToPattern(AURADISPELOTHER or "%s's %s is removed.")
+local DIES_PATTERN = ToPattern(UNITDIESOTHER or "%s dies.")
+
+-- SuperAPI can put GUIDs in combat log text instead of names
+local function ToName(unit)
+    if unit and string.sub(unit, 1, 2) == "0x" then
+        return UnitName(unit)
+    end
+    return unit
+end
+
+local function GetMagicDispelType(spellID)
+    if not spellID or not GetSpellRecField then
+        return nil
+    end
+    local ok, dispel = pcall(GetSpellRecField, spellID, "dispel")
+    return ok and tonumber(dispel) or nil
+end
+
+local function GetSpellDurationSeconds(spellID)
+    if spellID and GetSpellDuration then
+        local ok, duration = pcall(GetSpellDuration, spellID)
+        duration = ok and tonumber(duration)
+        if duration and duration > 0 then
+            return duration > 1000 and duration / 1000 or duration -- Milliseconds or seconds, depending on version
+        end
+    end
+    return nil
+end
+
+local function GetSpellTextureByID(spellID)
+    if spellID and SpellInfo then
+        local _, _, texture = SpellInfo(spellID)
+        if texture then
+            return texture
+        end
+    end
+    return nil
+end
+
+local function RefreshFramesFor(unitName)
+    for _, group in pairs(UnitFrameGroups) do
+        for _, ui in pairs(group.uis) do
+            if ui:IsShown() then
+                local unit = ui:GetResolvedUnit()
+                if unit and UnitExists(unit) and UnitName(unit) == unitName then
+                    ui:UpdateAuras()
+                end
+            end
+        end
+    end
+end
+
+local function AddLogBuff(unitName, buffName, spellID, casterGUID)
+    if not unitName or not buffName then
+        return
+    end
+    local known = KNOWN_MAGIC_BUFFS[buffName]
+    local duration = GetSpellDurationSeconds(spellID) or (known and known[2]) or LOG_BUFF_DEFAULT_DURATION
+    local texture = GetSpellTextureByID(spellID) or (known and "Interface\\Icons\\"..known[1]) or MISSING_ICON
+    local time = GetTime()
+    local buffs = logBuffs[unitName]
+    if not buffs then
+        buffs = {}
+        logBuffs[unitName] = buffs
+    end
+    local existing = buffs[buffName]
+    if existing and existing.time.startTime > time - 1 then
+        return -- Same buff seen twice (its cast, then its "gains" line)
+    end
+    buffs[buffName] = {name = buffName, id = spellID, texture = texture, stacks = 1, type = "Magic", fromCombatLog = true,
+        time = {startTime = time, endTime = time + duration, duration = duration, owner = casterGUID or "none"}}
+    RefreshFramesFor(unitName)
+end
+
+local function RemoveLogBuff(unitName, buffName)
+    local buffs = unitName and logBuffs[unitName]
+    if buffs and buffs[buffName] then
+        buffs[buffName] = nil
+        RefreshFramesFor(unitName)
+    end
+end
+
+-- Buffs seen for an enemy player, as aura objects for the frames (nil when none)
+function EnemyLogBuffs.GetBuffs(unitName)
+    local buffs = unitName and logBuffs[unitName]
+    if not buffs or not next(buffs) then
+        return nil
+    end
+    return buffs
+end
+
+local logBuffFrame = CreateFrame("Frame", "PTEnemyLogBuffs")
+logBuffFrame:RegisterEvent("UNIT_CASTEVENT")
+logBuffFrame:RegisterEvent("CHAT_MSG_SPELL_PERIODIC_HOSTILEPLAYER_BUFFS")
+logBuffFrame:RegisterEvent("CHAT_MSG_SPELL_AURA_GONE_OTHER")
+logBuffFrame:RegisterEvent("CHAT_MSG_SPELL_BREAK_AURA")
+logBuffFrame:RegisterEvent("CHAT_MSG_COMBAT_HOSTILE_DEATH")
+logBuffFrame:SetScript("OnEvent", function()
+    if event == "UNIT_CASTEVENT" then
+        if arg3 ~= "CAST" then
+            return
+        end
+        local caster, target, spellID = arg1, arg2, arg4
+        if not caster or not UnitIsPlayer(caster) or not UnitCanAttack("player", caster) then
+            return
+        end
+        if not target or target == "" then
+            target = caster
+        end
+        if not UnitIsPlayer(target) or not UnitCanAttack("player", target) then
+            return -- Only enemies buffing enemies; casts on your side are debuffs
+        end
+        if GetMagicDispelType(spellID) ~= 1 then
+            return
+        end
+        local spellName = SpellInfo and SpellInfo(spellID)
+        if spellName then
+            magicSpellByName[spellName] = spellID
+            AddLogBuff(UnitName(target), spellName, spellID, caster)
+        end
+        return
+    end
+
+    local message = arg1
+    if not message then
+        return
+    end
+    if event == "CHAT_MSG_SPELL_PERIODIC_HOSTILEPLAYER_BUFFS" then
+        local _, _, unit, buffName = string.find(message, GAINS_PATTERN)
+        if not unit then
+            return
+        end
+        local spellID = magicSpellByName[buffName]
+        if spellID or KNOWN_MAGIC_BUFFS[buffName] then
+            AddLogBuff(ToName(unit), buffName, spellID)
+        end
+    elseif event == "CHAT_MSG_SPELL_AURA_GONE_OTHER" then
+        local _, _, buffName, unit = string.find(message, FADES_PATTERN)
+        if unit then
+            RemoveLogBuff(ToName(unit), buffName)
+        end
+    elseif event == "CHAT_MSG_SPELL_BREAK_AURA" then
+        local _, _, unit, buffName = string.find(message, REMOVED_PATTERN)
+        if unit then
+            RemoveLogBuff(ToName(unit), buffName)
+        end
+    elseif event == "CHAT_MSG_COMBAT_HOSTILE_DEATH" then
+        local _, _, unit = string.find(message, DIES_PATTERN)
+        local unitName = ToName(unit)
+        if unitName and logBuffs[unitName] then
+            logBuffs[unitName] = nil
+            RefreshFramesFor(unitName)
+        end
+    end
+end)
+
+-- Drops buffs whose duration ran out (their "fades" line can be missed when out of range)
+local nextLogBuffUpdate = 0
+logBuffFrame:SetScript("OnUpdate", function()
+    local time = GetTime()
+    if time < nextLogBuffUpdate then
+        return
+    end
+    nextLogBuffUpdate = time + LOG_BUFF_UPDATE_INTERVAL
+    for unitName, buffs in pairs(logBuffs) do
+        local changed = false
+        for buffName, buff in pairs(buffs) do
+            if time > buff.time.endTime then
+                buffs[buffName] = nil
+                changed = true
+            end
+        end
+        if not next(buffs) then
+            logBuffs[unitName] = nil
+        end
+        if changed then
+            RefreshFramesFor(unitName)
+        end
+    end
+end)
