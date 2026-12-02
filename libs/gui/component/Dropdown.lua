@@ -42,6 +42,7 @@ function PTGuiDropdown:New()
         dropdownSetHeight(self, 25)
     end
     obj:SetShowShadow(true) -- Need to do this on creation to fix the visual position
+    obj:ApplyFlatStyle()
     -- Make clicking anywhere on the dropdown open the menu
     dropdown:EnableMouse(true)
     dropdown:SetScript("OnMouseUp", function()
@@ -132,8 +133,50 @@ local defaultTextures = {
     ButtonPushedTexture = "Interface\\ChatFrame\\UI-ChatIcon-ScrollDown-Down",
     ButtonHighlightTexture = "Interface\\Buttons\\UI-Common-MouseHilight"
 }
+-- Flat look: the Blizzard parts become invisible (their layout is kept) and the frame draws a flat box.
+-- The box lines up with the frame in both shadow modes.
+local FLAT_PARTS = {"Left", "Middle", "Right", "ButtonNormalTexture", "ButtonPushedTexture", "ButtonDisabledTexture"}
+function PTGuiDropdown:ApplyFlatStyle()
+    local frame = self:GetHandle()
+    local name = frame:GetName()
+    for _, part in ipairs(FLAT_PARTS) do
+        _G[name..part]:SetAlpha(0)
+    end
+    _G[name.."ButtonHighlightTexture"]:SetAlpha(0.25)
+    frame:SetBackdrop({bgFile = "Interface\\Buttons\\WHITE8X8", edgeFile = "Interface\\Buttons\\WHITE8X8", edgeSize = 1})
+    frame:SetBackdropColor(0.137, 0.153, 0.192, 1)
+    frame:SetBackdropBorderColor(0.25, 0.27, 0.32, 1)
+    local text = _G[name.."Text"]
+    text:SetFont("Fonts\\ARIALN.TTF", 12, "")
+    text:SetTextColor(0.9, 0.9, 0.92)
+    local button = _G[name.."Button"]
+    if not button.flatChevron then
+        local chevron = button:CreateFontString(nil, "OVERLAY")
+        chevron:SetFont("Fonts\\ARIALN.TTF", 11, "")
+        chevron:SetPoint("CENTER", button, "CENTER", 0, 0)
+        chevron:SetTextColor(0.62, 0.64, 0.68)
+        chevron:SetText("v")
+        button.flatChevron = chevron
+    end
+    button.flatChevron:Show()
+end
+
+function PTGuiDropdown:RemoveFlatStyle()
+    local frame = self:GetHandle()
+    frame:SetBackdrop(nil)
+    local button = _G[frame:GetName().."Button"]
+    if button.flatChevron then
+        button.flatChevron:Hide()
+    end
+end
+
 function PTGuiDropdown:SetParent(obj)
     local menuType = obj == UIParent and "MENU" or nil
+    if menuType == "MENU" then
+        self:RemoveFlatStyle()
+    else
+        self:ApplyFlatStyle()
+    end
     if menuType ~= "MENU" and self:GetHandle().displayMode == "MENU" then
         -- Show the dropdown if we're switching from a context menu to a dropdown
         -- BROKEN: When put back as a context menu, the button shows forever???

@@ -14,6 +14,20 @@ function PTGuiEditbox:New()
     left:ClearAllPoints()
     left:SetPoint(a,b,c,0,e)
     obj:GetHandle():SetTextInsets(4, 4, 0, 0)
+
+    -- Flat look
+    local frame = obj:GetHandle()
+    for _, part in ipairs({"Left", "Middle", "Right"}) do
+        local texture = _G[obj:GetName()..part]
+        if texture then
+            texture:SetAlpha(0)
+        end
+    end
+    frame:SetBackdrop({bgFile = "Interface\\Buttons\\WHITE8X8", edgeFile = "Interface\\Buttons\\WHITE8X8", edgeSize = 1})
+    frame:SetBackdropColor(0.137, 0.153, 0.192, 1)
+    frame:SetBackdropBorderColor(0.25, 0.27, 0.32, 1)
+    frame:SetFont("Fonts\\ARIALN.TTF", 12, "")
+    frame:SetTextColor(0.9, 0.9, 0.92)
     
     return obj
 end

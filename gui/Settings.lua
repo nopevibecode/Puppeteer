@@ -1014,83 +1014,210 @@ function CreateTab_Options_Mods(panel)
     scrollFrame:UpdateScrollRange()
 end
 
+-- Frames page: a row of frame groups, then that group's settings split by theme.
+-- Every setting below the Group theme is stored for the selected frame group only (see GetSelectedStyleOverride).
+local FRAME_ORDER = {"Party", "Pets", "Raid", "Raid Pets", "Target", "Focus", "Enemy"}
+local THEMES = {"Group", "Layout", "Size", "Look", "Range", "Enemy"}
+local ACCENT = {0.88, 0.64, 0.24}
+local CONTROL_X = 240 -- Where controls start; labels sit to their left
+local ROW_TOP = -14
+
+SelectedFrame = "Party"
+-- The old frame dropdown, kept as a tiny shim because other code asks it for the selected frame
+FrameDropdown = {GetText = function() return SelectedFrame end}
+
+local function CreatePill(parent, text, width)
+    local button = CreateFrame("Button", nil, parent)
+    button:SetWidth(width)
+    button:SetHeight(24)
+    button:SetBackdrop({bgFile = "Interface\\Buttons\\WHITE8X8", edgeFile = "Interface\\Buttons\\WHITE8X8", edgeSize = 1})
+    local label = button:CreateFontString(nil, "OVERLAY")
+    label:SetFont("Fonts\\ARIALN.TTF", 12, "")
+    label:SetPoint("CENTER", button, "CENTER", 0, 0)
+    label:SetText(text)
+    button.label = label
+    function button:SetSelected(selected)
+        if selected then
+            self:SetBackdropColor(ACCENT[1], ACCENT[2], ACCENT[3], 1)
+            self:SetBackdropBorderColor(ACCENT[1], ACCENT[2], ACCENT[3], 1)
+            label:SetTextColor(0.1, 0.08, 0.02)
+        else
+            self:SetBackdropColor(0, 0, 0, 0)
+            self:SetBackdropBorderColor(0.25, 0.27, 0.32, 1)
+            label:SetTextColor(0.79, 0.8, 0.82)
+        end
+    end
+    button:SetSelected(false)
+    return button
+end
+
+local function CreateThemeTab(parent, text)
+    local button = CreateFrame("Button", nil, parent)
+    button:SetWidth(78)
+    button:SetHeight(26)
+    local label = button:CreateFontString(nil, "OVERLAY")
+    label:SetFont("Fonts\\ARIALN.TTF", 13, "")
+    label:SetPoint("CENTER", button, "CENTER", 0, 1)
+    label:SetText(text)
+    local underline = button:CreateTexture(nil, "ARTWORK")
+    underline:SetHeight(2)
+    underline:SetPoint("BOTTOMLEFT", button, "BOTTOMLEFT", 0, 0)
+    underline:SetPoint("BOTTOMRIGHT", button, "BOTTOMRIGHT", 0, 0)
+    underline:SetTexture(ACCENT[1], ACCENT[2], ACCENT[3], 1)
+    function button:SetSelected(selected)
+        if selected then
+            underline:Show()
+            label:SetTextColor(1, 1, 1)
+        else
+            underline:Hide()
+            label:SetTextColor(0.55, 0.57, 0.61)
+        end
+    end
+    button:SetSelected(false)
+    return button
+end
+
+-- Places controls one row after another on a theme page
+local function NewRowLayout(page)
+    local rows = {y = ROW_TOP}
+    function rows:add(control, height)
+        control:SetPoint("TOPLEFT", page, "TOPLEFT", CONTROL_X, self.y)
+        self.y = self.y - (height or 31)
+        return control
+    end
+    return rows
+end
+
 function CreateTab_Customize()
     local container = TabFrame:CreateTab("Frames")
+    local handle = container:GetHandle()
 
-    local frameStyleContainer = PTGuiLib.Get("container", container)
-        :SetSimpleBackground()
-        :SetPoint("TOPLEFT", container, "TOPLEFT", 5, -26)
-        :SetPoint("BOTTOMRIGHT", container, "TOPRIGHT", -5, -155)
-    local layout = NewLabeledColumnLayout(frameStyleContainer, {100, 340, 175}, -25, 5)
+    -- Frame group row
+    local framePills = {}
+    local function SelectFrame(name)
+        SelectedFrame = name
+        for frameName, pill in pairs(framePills) do
+            pill:SetSelected(frameName == name)
+        end
+        if StyleDropdown then
+            StyleDropdown:UpdateText()
+            AnchorDropdown:UpdateText()
+            UpdateFrameOptions()
+            SetSelectedStyleOverride(name)
+        end
+    end
+    local previous
+    for _, name in ipairs(FRAME_ORDER) do
+        if (name ~= "Focus" and name ~= "Enemy") or util.IsSuperWowPresent() then
+            local frameName = name
+            local pill = CreatePill(handle, name, string.len(name) * 7 + 22)
+            if previous then
+                pill:SetPoint("LEFT", previous, "RIGHT", 6, 0)
+            else
+                pill:SetPoint("TOPLEFT", handle, "TOPLEFT", 16, -12)
+            end
+            pill:SetScript("OnClick", function()
+                PlaySound("igMainMenuOptionCheckBoxOn")
+                SelectFrame(frameName)
+            end)
+            framePills[name] = pill
+            previous = pill
+        end
+    end
 
-    local frameSettingsText = CreateLabel(frameStyleContainer, "Frame Group Settings")
-        :SetPoint("TOP", frameStyleContainer, "TOP", 0, -5)
-        :SetFontSize(14)
-    
+    -- Theme tabs
+    local themePages = {}
+    local themeTabs = {}
+    local function SelectTheme(index)
+        for i, page in ipairs(themePages) do
+            if i == index then
+                page:Show()
+            else
+                page:Hide()
+            end
+            themeTabs[i]:SetSelected(i == index)
+        end
+    end
+    local tabLine = handle:CreateTexture(nil, "BORDER")
+    tabLine:SetHeight(1)
+    tabLine:SetPoint("TOPLEFT", handle, "TOPLEFT", 16, -72)
+    tabLine:SetPoint("TOPRIGHT", handle, "TOPRIGHT", -16, -72)
+    tabLine:SetTexture(0.15, 0.165, 0.2, 1)
+    for i, theme in ipairs(THEMES) do
+        local index = i
+        local tab = CreateThemeTab(handle, theme)
+        tab:SetPoint("BOTTOMLEFT", handle, "TOPLEFT", 16 + (i - 1) * 80, -72)
+        tab:SetScript("OnClick", function()
+            PlaySound("igMainMenuOptionCheckBoxOn")
+            SelectTheme(index)
+        end)
+        themeTabs[i] = tab
+        local page = PTGuiContainer:New(nil, handle)
+        page:SetPoint("TOPLEFT", handle, "TOPLEFT", 0, -80)
+        page:SetPoint("BOTTOMRIGHT", handle, "BOTTOMRIGHT", 0, 44)
+        page:Hide()
+        themePages[i] = page
+    end
 
-    local preferredFrameOrder = {"Party", "Pets", "Raid", "Raid Pets", "Target", "Focus"}
-    local frameDropdown = CreateLabeledDropdown(frameStyleContainer, "Configure Frame", "The frame to edit the attributes of")
-        :SetWidth(150)
-        :SetDynamicOptions(function(addOption, level, args)
-            for _, name in ipairs(preferredFrameOrder) do
-                if Puppeteer.UnitFrameGroups[name] then
-                    addOption("text", name,
-                        "dropdownText", name,
-                        "initFunc", args.initFunc,
-                        "func", args.func)
-                end
-            end
-            for name, group in pairs(Puppeteer.UnitFrameGroups) do
-                if not util.ArrayContains(preferredFrameOrder, name) then
-                    addOption("text", name,
-                        "dropdownText", name,
-                        "initFunc", args.initFunc,
-                        "func", args.func)
-                end
-            end
-        end, {
-            initFunc = function(self, gui)
-                self.checked = self.text == gui:GetText()
-            end,
-            func = function(self, gui)
-                StyleDropdown:UpdateText()
-                AnchorDropdown:UpdateText()
-                UpdateFrameOptions()
-                SetSelectedStyleOverride(self.text)
-            end
-        })
-        :SetText("Party")
-    FrameDropdown = frameDropdown
-    layout:column(3):layoutComponent(frameDropdown)
+    -- Footer: whose settings these are, reset and reload
+    local footerLine = handle:CreateTexture(nil, "BORDER")
+    footerLine:SetHeight(1)
+    footerLine:SetPoint("BOTTOMLEFT", handle, "BOTTOMLEFT", 16, 42)
+    footerLine:SetPoint("BOTTOMRIGHT", handle, "BOTTOMRIGHT", -16, 42)
+    footerLine:SetTexture(0.15, 0.165, 0.2, 1)
+    local overrideInfo = PTGuiLib.GetText(container, "")
+        :SetPoint("BOTTOMLEFT", handle, "BOTTOMLEFT", 16, 16)
+    StyleOverrideInfo = overrideInfo
+    local reloadUI = PTGuiLib.Get("button", container)
+        :SetPoint("BOTTOMRIGHT", handle, "BOTTOMRIGHT", -16, 10)
+        :SetSize(90, 24)
+        :SetText("Reload UI")
+        :OnClick(ReloadUI)
+    reloadUI:ApplyTooltip({"Most frame settings apply after a reload"})
+    local resetButton = PTGuiLib.Get("button", container)
+        :SetPoint("RIGHT", reloadUI, "LEFT", -8, 0)
+        :SetSize(110, 24)
+        :SetText("Reset To Style")
+        :OnClick(function()
+            PTOptions.FrameOverrides[CurrentStyleOverride] = {}
+            PuppeteerSettings.InvalidateFrameProfile(CurrentStyleOverride)
+            PopulateStyleOverrides()
+        end)
+    resetButton:ApplyTooltip({"Clear every setting changed for this frame group", "It then follows its style again"})
+
+    -- Settings created below read the selected group right away
+    SetSelectedStyleOverride(SelectedFrame)
+
+    -- Group theme: style, position and visibility of the group
+    local page = themePages[1]
+    local rows = NewRowLayout(page)
     local GetSelectedProfileName = PuppeteerSettings.GetSelectedProfileName
-    local styleDropdown = CreateLabeledDropdown(frameStyleContainer, "Based On Style", 
-            {"The style this frame group starts from", "Settings changed below for this group are kept on top of it"})
-        :SetWidth(150)
+    local styleDropdown = CreateLabeledDropdown(page, "Based On Style",
+            {"The style this frame group starts from", "Settings changed in the other tabs are kept on top of it"})
+        :SetWidth(200)
         :SetDynamicOptions(function(addOption, level, args)
-            local profiles = PTProfileManager.GetProfileNames()
-            for _, profile in ipairs(profiles) do
+            for _, profile in ipairs(PTProfileManager.GetProfileNames()) do
                 addOption("text", profile,
-                    "checked", GetSelectedProfileName(frameDropdown:GetText()) == profile,
+                    "checked", GetSelectedProfileName(SelectedFrame) == profile,
                     "func", args.func)
             end
         end, {
             func = function(self, gui)
-                local selectedFrame = frameDropdown:GetText()
+                local selectedFrame = SelectedFrame
                 PTOptions.ChosenProfiles[selectedFrame] = self.text
 
                 if selectedFrame == "Focus" and not util.IsSuperWowPresent() then
                     return
                 end
 
-                -- Here's some probably buggy profile hotswapping
+                -- Rebuilds the group's frames with the new style
                 local group = Puppeteer.UnitFrameGroups[selectedFrame]
                 group.profile = GetSelectedProfile(selectedFrame)
                 local oldUIs = group.uis
                 group.uis = {}
-                group:ResetFrameLevel() -- Need to lower frame or the added UIs are somehow under it
+                group:ResetFrameLevel()
                 for unit, ui in pairs(oldUIs) do
                     ui:GetRootContainer():SetParent(nil)
-                    -- Forget about the old UI, and cause a fat memory leak why not
                     ui:GetRootContainer():Hide()
                     local newUI = PTUnitFrame:New(unit, ui.isCustomUnit)
                     util.RemoveElement(Puppeteer.AllUnitFrames, ui)
@@ -1114,42 +1241,29 @@ function CreateTab_Customize()
             end
         })
         :SetTextUpdater(function(self)
-            self:SetText(GetSelectedProfileName(frameDropdown:GetText()))
+            self:SetText(GetSelectedProfileName(SelectedFrame))
         end)
     StyleDropdown = styleDropdown
-    layout:column(1):offset(0, -30):layoutComponent(styleDropdown)
+    rows:add(styleDropdown)
 
     local anchors = {"TOPLEFT", "TOP", "TOPRIGHT", "LEFT", "CENTER", "RIGHT", "BOTTOMLEFT", "BOTTOM", "BOTTOMRIGHT"}
-    local readableAnchorMap = {
-        TOPLEFT = "Top Left",
-        TOP = "Top",
-        TOPRIGHT = "Top Right",
-        LEFT = "Left",
-        CENTER = "Center",
-        RIGHT = "Right",
-        BOTTOMLEFT = "Bottom Left",
-        BOTTOM = "Bottom",
-        BOTTOMRIGHT = "Bottom Right"
-    }
-    local anchorDropdown = CreateLabeledDropdown(frameStyleContainer, "Anchor", 
+    local readableAnchorMap = {TOPLEFT = "Top Left", TOP = "Top", TOPRIGHT = "Top Right", LEFT = "Left", CENTER = "Center",
+        RIGHT = "Right", BOTTOMLEFT = "Bottom Left", BOTTOM = "Bottom", BOTTOMRIGHT = "Bottom Right"}
+    local anchorDropdown = CreateLabeledDropdown(page, "Anchor",
             {"The point the frame is anchored to, affecting the direction it expands/retracts",
-            "Top Left: Expands right and down",
-            "Top: Expands equally left & right and down",
-            "Top Right: Expands left and down",
-            "Left: Expands right and equally up & down",
-            "Center: Expands equally in all directions",
-            "Right: Expands left and equally up & down",
-            "Bottom Left: Expands right and up",
-            "Bottom: Expands equally left & right and up",
-            "Bottom Right: Expands left and up",})
-        :SetWidth(150)
+            "Top Left: Expands right and down", "Top: Expands equally left & right and down",
+            "Top Right: Expands left and down", "Left: Expands right and equally up & down",
+            "Center: Expands equally in all directions", "Right: Expands left and equally up & down",
+            "Bottom Left: Expands right and up", "Bottom: Expands equally left & right and up",
+            "Bottom Right: Expands left and up"})
+        :SetWidth(200)
         :SetSimpleOptions(anchors, function(option)
             return {
                 initFunc = function(self)
-                    self.checked = PuppeteerSettings.GetFramePosition(frameDropdown:GetText()) == option
+                    self.checked = PuppeteerSettings.GetFramePosition(SelectedFrame) == option
                 end,
                 func = function(self, gui)
-                    local group = Puppeteer.UnitFrameGroups[frameDropdown:GetText()]
+                    local group = Puppeteer.UnitFrameGroups[SelectedFrame]
                     util.ConvertAnchor(group:GetContainer(), option)
                     PuppeteerSettings.SaveFramePositions()
                     gui:UpdateText()
@@ -1158,131 +1272,87 @@ function CreateTab_Customize()
             }
         end)
         :SetTextUpdater(function(self)
-            self:SetText(readableAnchorMap[PuppeteerSettings.GetFramePosition(frameDropdown:GetText())])
+            self:SetText(readableAnchorMap[PuppeteerSettings.GetFramePosition(SelectedFrame)])
         end)
-    layout:layoutComponent(anchorDropdown)
     AnchorDropdown = anchorDropdown
+    rows:add(anchorDropdown, 40)
 
-    local lockFrameCheckbox = CreateLabeledCheckbox(frameStyleContainer, "Lock Frame", {"If checked, this frame will not be movable", 
-        "Note: This setting is also accessible by right-clicking the group title bar"})
+    LockFrameCheckbox = rows:add(CreateLabeledCheckbox(page, "Lock Position", {"If checked, this frame will not be movable",
+            "Note: This setting is also accessible by right-clicking the group title bar"})
         :OnClick(function(self)
-            local frameName = frameDropdown:GetText()
-            PuppeteerSettings.SetFrameLocked(frameName, self:GetChecked() == 1)
-        end)
-    layout:column(2):offset(0, -30):layoutComponent(lockFrameCheckbox)
-    LockFrameCheckbox = lockFrameCheckbox
-
-    local hideTitleCheckbox = CreateLabeledCheckbox(frameStyleContainer, "Hide Title", {"If checked, the title of this frame will be hidden", 
-        colorize("Note: When you want to move the frame, you need to enable the title!", 1, 0.4, 0.4)})
+            PuppeteerSettings.SetFrameLocked(SelectedFrame, self:GetChecked() == 1)
+        end), 30)
+    HideTitleCheckbox = rows:add(CreateLabeledCheckbox(page, "Hide Title", {"If checked, the title of this frame will be hidden",
+            colorize("Note: When you want to move the frame, you need to enable the title!", 1, 0.4, 0.4)})
         :OnClick(function(self)
-            local frameName = frameDropdown:GetText()
-            PuppeteerSettings.SetTitleHidden(frameName, self:GetChecked() == 1)
-        end)
-    layout:layoutComponent(hideTitleCheckbox)
-    HideTitleCheckbox = hideTitleCheckbox
-
-    local hideFrameCheckbox = CreateLabeledCheckbox(frameStyleContainer, "Hide Frame", "If checked, this frame will not be visible")
+            PuppeteerSettings.SetTitleHidden(SelectedFrame, self:GetChecked() == 1)
+        end), 30)
+    HideFrameCheckbox = rows:add(CreateLabeledCheckbox(page, "Hide Group", "If checked, this frame group will not be visible")
         :OnClick(function(self)
-            local frameName = frameDropdown:GetText()
-            PuppeteerSettings.SetFrameHidden(frameName, self:GetChecked() == 1)
+            PuppeteerSettings.SetFrameHidden(SelectedFrame, self:GetChecked() == 1)
             Puppeteer.CheckGroup()
-        end)
-    layout:layoutComponent(hideFrameCheckbox)
-    HideFrameCheckbox = hideFrameCheckbox
-
+        end), 30)
     UpdateFrameOptions()
 
-    local overrideContainer = PTGuiLib.Get("scroll_frame", container)
-        :SetPoint("TOPLEFT", frameStyleContainer, "BOTTOMLEFT", 0, -5)
-        :SetPoint("BOTTOMRIGHT", container, "BOTTOMRIGHT", -5, 5)
-        :SetSimpleBackground()
-    StyleOverrideContainer = overrideContainer
-
-    local container = overrideContainer
-
-    local styleOverridesText = PTGuiLib.GetText(container, "Frame Settings")
-        :SetFontSize(14)
-        :SetPoint("TOP", container, "TOP", 0, -5)
-    local explainer = PTGuiLib.GetText(container, "These settings apply to the selected frame group only, on top of "..
-            "the style it's based on. Anything left on \"Use Style Default\" follows the style.\n\n"..
-            colorize("Reload or relog for changes to take effect.", 1, 0.5, 0.5))
-        :SetPoint("TOP", styleOverridesText, "TOP", 0, -20)
-        :SetWidth(360)
-
-    local layout = NewLabeledColumnLayout(container, {160}, -120, 5)
-
-    local overrideInfo = PTGuiLib.GetText(container, "")
-    layout:offset(-65, 0):layoutComponent(overrideInfo)
-    layout:offset(65, 0)
-    StyleOverrideInfo = overrideInfo
-    SetSelectedStyleOverride(FrameDropdown:GetText()) -- Settings created below read the selected group right away
-
-    local resetButton = PTGuiLib.Get("button", container)
-        :SetPoint("TOPLEFT", container, "TOPLEFT", 95, -150)
-        :SetSize(150, 22)
-        :SetText("Reset To Style")
-        :OnClick(function()
-            PTOptions.FrameOverrides[CurrentStyleOverride] = {}
-            PuppeteerSettings.InvalidateFrameProfile(CurrentStyleOverride)
-            PopulateStyleOverrides()
-        end)
-    resetButton:ApplyTooltip({"Clear every setting changed for this frame group", "It then follows its style again"})
-
-    local reloadUI = PTGuiLib.Get("button", container)
-        :SetPoint("LEFT", resetButton, "RIGHT", 10, 0)
-        :SetSize(100, 22)
-        :SetText("Reload UI")
-        :OnClick(ReloadUI)
-    layout:offset(0, -30)
-
-    local function add(component, offsetY)
-        if component:Type() == "checkbox" then
-            offsetY = (offsetY or 0) - 12
-        end
-        layout:offset(0, offsetY or 0):layoutComponent(component)
-    end
+    -- Settings stored per frame group, one theme per page
     local createDropdown = CreateStyleOverrideDropdown
     local createSlider = CreateStyleOverrideSlider
+    local function themePage(index)
+        StyleOverrideContainer = themePages[index]
+        return NewRowLayout(themePages[index])
+    end
+    local SLIDER_ROW = 44
 
     local barStyles = util.ToArray(Puppeteer.BarStyles)
     table.sort(barStyles)
-
-    add(createDropdown("Health Bar Color", nil, "HealthBarColor", {"Green To Red", "Green", "Class"}), -10)
-    add(createDropdown("Health Bar Texture", nil, "HealthBarStyle", barStyles))
-    add(createDropdown("Health Display", "What kind of text is displayed as health", "HealthDisplay", {"Health", "Health/Max Health", "% Health", "Hidden"}))
-    add(createDropdown("Missing Health Display", "What kind of text is displayed as missing health", "MissingHealthDisplay", {"-Health", "-% Health", "Hidden"}))
-    add(createDropdown("Incoming Heal Display", nil, "IncomingHealDisplay", {"Overheal", "Heal", "Hidden"}))
-    add(createDropdown("Power Bar Texture", nil, "PowerBarStyle", barStyles))
-    add(createDropdown("Power Display", "What kind of text is displayed as power", "PowerDisplay", {"Power", "Power/Max Power", "% Power", "Hidden"}))
-    add(createDropdown("Name Text Color", "'Default' is default Blizzard yellow text", "NameText.Color", {"Class", "Default"}))
-    add(createDropdown("Show Debuff Colors On", nil, "ShowDebuffColorsOn", {"Health Bar", "Name", "Health", "Hidden"}))
-    add(createDropdown("Sort Units By", "The sorting algorithm for units in a group", "SortUnitsBy", {"ID", "Name", "Class Name", "Distance"}))
-    add(createSlider("Info Bar Height", "Height of the strip under the health bar showing the unit's target and, "..
-        "for caster classes, its cast bar. 0 hides it. Requires SuperWoW", "InfoBarHeight", 0, 20))
-    add(createDropdown("Show Enemy Casts", "Show a cast bar for caster classes in the info bar", "ShowEnemyCasts", {true, false}))
-    add(createDropdown("Show Enemy Target", "Show the unit's target in the info bar", "ShowEnemyTarget", {true, false}))
-    add(createDropdown("Show Enemy Buffs", "Show buffs on enemy frames", "ShowEnemyBuffs", {true, false}))
-    add(createDropdown("Show Enemy Debuffs", "Show debuffs on enemy frames", "ShowEnemyDebuffs", {true, false}))
-    add(createDropdown("Growth Orientation", "Vertical grows units up and down, Horizontal grows units left and right", "Orientation", {"Vertical", "Horizontal"}))
-    add(createDropdown("Split Raid Into Groups", "If enabled, raids will be split based on the groups", "SplitRaidIntoGroups", {true, false}))
-    add(createDropdown("Border Style", "The border of the group", "BorderStyle", {"Tooltip", "Dialog Box", "Borderless"}))
-    add(createSlider("Background Opacity", "How opaque the background of the frame group is in %", "BackgroundOpacity", 0, 100))
-    add(createSlider("Max Units In Axis", "The maximum number of units in the growth axis until it must shift down", "MaxUnitsInAxis", 1, 20))
-    add(createSlider("Min Units X", "The minimum amount of unit space to take on the X-axis", "MinUnitsX", 0, 20))
-    add(createSlider("Min Units Y", "The minimum amount of unit space to take on the Y-axis", "MinUnitsY", 0, 20))
-    add(createSlider("Horizontal Spacing", "The number of pixels between units", "HorizontalSpacing", 0, 20))
-    add(createSlider("Vertical Spacing", "The number of pixels between units", "VerticalSpacing", 0, 20))
-    add(createSlider("Show Distance At\n(Friendly)", "How many yards to start showing friendly distance at", "ShowDistanceThreshold.Friendly", 0, 100))
-    add(createSlider("Show Distance At\n(Hostile)", "How many yards to start showing hostile distance at", "ShowDistanceThreshold.Hostile", 0, 100))
-    add(createSlider("Out of Range At\n(Friendly)", "How many yards to fade out friendly units", "OutOfRangeThreshold.Friendly", 0, 100))
-    add(createSlider("Out of Range At\n(Hostile)", "How many yards to fade out hostile units", "OutOfRangeThreshold.Hostile", 0, 100))
-    add(createSlider("Out of Range Opacity", "How opaque out of range players appear in %", "OutOfRangeOpacity", 0, 100))
     local visualIssues = colorize("Adjusting this value may cause visual issues!", 1, 0.4, 0.4)
-    add(createSlider("Unit Frame Width", {"The width of each unit frame", visualIssues}, "Width", 20, 250))
-    add(createSlider("Health Bar Height", {"The height of the health bar", visualIssues}, "HealthBarHeight", 1, 100))
-    add(createSlider("Power Bar Height", {"The height of the power bar", visualIssues}, "PowerBarHeight", 1, 100))
-    add(createSlider("Aura Tracker Height", {"The height of tracked auras", visualIssues}, "AuraTracker.Height", 0, 50))
-    SetSelectedStyleOverride(FrameDropdown:GetText())
+
+    rows = themePage(2) -- Layout
+    rows:add(createDropdown("Sort Units By", "The sorting algorithm for units in a group", "SortUnitsBy", {"ID", "Name", "Class Name", "Distance"}))
+    rows:add(createDropdown("Grow Direction", "Vertical grows units up and down, Horizontal grows units left and right", "Orientation", {"Vertical", "Horizontal"}))
+    rows:add(createDropdown("Split Raid Into Groups", "If enabled, raids will be split based on the groups", "SplitRaidIntoGroups", {true, false}), 38)
+    rows:add(createSlider("Max Units In Axis", "The maximum number of units in the growth axis until it must shift down", "MaxUnitsInAxis", 1, 20), SLIDER_ROW)
+    rows:add(createSlider("Min Units X", "The minimum amount of unit space to take on the X-axis", "MinUnitsX", 0, 20), SLIDER_ROW)
+    rows:add(createSlider("Min Units Y", "The minimum amount of unit space to take on the Y-axis", "MinUnitsY", 0, 20), SLIDER_ROW)
+    rows:add(createSlider("Horizontal Spacing", "The number of pixels between units", "HorizontalSpacing", 0, 20), SLIDER_ROW)
+    rows:add(createSlider("Vertical Spacing", "The number of pixels between units", "VerticalSpacing", 0, 20), SLIDER_ROW)
+
+    rows = themePage(3) -- Size
+    rows:add(createSlider("Unit Frame Width", {"The width of each unit frame", visualIssues}, "Width", 20, 250), SLIDER_ROW)
+    rows:add(createSlider("Health Bar Height", {"The height of the health bar", visualIssues}, "HealthBarHeight", 1, 100), SLIDER_ROW)
+    rows:add(createSlider("Power Bar Height", {"The height of the power bar", visualIssues}, "PowerBarHeight", 1, 100), SLIDER_ROW)
+    rows:add(createSlider("Aura Row Height", {"The height of tracked auras", visualIssues}, "AuraTracker.Height", 0, 50), SLIDER_ROW)
+
+    rows = themePage(4) -- Look
+    rows:add(createDropdown("Health Bar Color", nil, "HealthBarColor", {"Green To Red", "Green", "Class"}))
+    rows:add(createDropdown("Health Bar Texture", nil, "HealthBarStyle", barStyles))
+    rows:add(createDropdown("Health Text", "What kind of text is displayed as health", "HealthDisplay", {"Health", "Health/Max Health", "% Health", "Hidden"}))
+    rows:add(createDropdown("Missing Health Text", "What kind of text is displayed as missing health", "MissingHealthDisplay", {"-Health", "-% Health", "Hidden"}))
+    rows:add(createDropdown("Incoming Heals", nil, "IncomingHealDisplay", {"Overheal", "Heal", "Hidden"}))
+    rows:add(createDropdown("Power Bar Texture", nil, "PowerBarStyle", barStyles))
+    rows:add(createDropdown("Power Text", "What kind of text is displayed as power", "PowerDisplay", {"Power", "Power/Max Power", "% Power", "Hidden"}))
+    rows:add(createDropdown("Name Color", "'Default' is default Blizzard yellow text", "NameText.Color", {"Class", "Default"}))
+    rows:add(createDropdown("Debuff Color On", nil, "ShowDebuffColorsOn", {"Health Bar", "Name", "Health", "Hidden"}))
+    rows:add(createDropdown("Border", "The border of the group", "BorderStyle", {"Tooltip", "Dialog Box", "Borderless"}), 38)
+    rows:add(createSlider("Background Opacity", "How opaque the background of the frame group is in %", "BackgroundOpacity", 0, 100), SLIDER_ROW)
+
+    rows = themePage(5) -- Range
+    rows:add(createSlider("Show Distance From\n(Friendly)", "How many yards to start showing friendly distance at", "ShowDistanceThreshold.Friendly", 0, 100), SLIDER_ROW)
+    rows:add(createSlider("Show Distance From\n(Hostile)", "How many yards to start showing hostile distance at", "ShowDistanceThreshold.Hostile", 0, 100), SLIDER_ROW)
+    rows:add(createSlider("Fade Past\n(Friendly)", "How many yards to fade out friendly units", "OutOfRangeThreshold.Friendly", 0, 100), SLIDER_ROW)
+    rows:add(createSlider("Fade Past\n(Hostile)", "How many yards to fade out hostile units", "OutOfRangeThreshold.Hostile", 0, 100), SLIDER_ROW)
+    rows:add(createSlider("Faded Opacity", "How opaque out of range players appear in %", "OutOfRangeOpacity", 0, 100), SLIDER_ROW)
+
+    rows = themePage(6) -- Enemy
+    rows:add(createSlider("Info Bar Height", "Height of the strip under the health bar showing the unit's target and, "..
+        "for caster classes, its cast bar. 0 hides it. Requires SuperWoW", "InfoBarHeight", 0, 20), SLIDER_ROW)
+    rows:add(createDropdown("Cast Bar (Casters)", "Show a cast bar for caster classes in the info bar", "ShowEnemyCasts", {true, false}))
+    rows:add(createDropdown("Target Name", "Show the unit's target in the info bar", "ShowEnemyTarget", {true, false}))
+    rows:add(createDropdown("Buffs", "Show buffs on enemy frames", "ShowEnemyBuffs", {true, false}))
+    rows:add(createDropdown("Debuffs", "Show debuffs on enemy frames", "ShowEnemyDebuffs", {true, false}))
+
+    SelectFrame(SelectedFrame)
+    SelectTheme(1)
 end
 
 function UpdateFrameOptions()
@@ -1299,7 +1369,7 @@ function CreateStyleOverrideDropdown(text, tooltip, optionLoc, options)
     local dropdown, label = CreateLabeledDropdown(StyleOverrideContainer, text, tooltip)
     dropdown:SetWidth(200)
     dropdown:SetDynamicOptions(function(addOption, level, args)
-        addOption("text", "Use Style Default",
+        addOption("text", "Use Style Value",
             "initFunc", args.initFunc,
             "func", args.func)
         for _, option in ipairs(options) do
@@ -1319,7 +1389,12 @@ function CreateStyleOverrideDropdown(text, tooltip, optionLoc, options)
     })
     :SetTextUpdater(function(gui)
         local value = GetStyleOverride(GetSelectedStyleOverride(), optionLoc)
-        gui:SetText(value ~= nil and tostring(value) or "Use Style Default")
+        if value ~= nil then
+            gui:SetText(tostring(value))
+        else
+            local styleValue = GetStyleOverride(PuppeteerSettings.GetStyleProfile(CurrentStyleOverride), optionLoc)
+            gui:SetText(colorize("Style: "..tostring(styleValue), 0.62, 0.64, 0.68))
+        end
     end)
     StyleOverrideComponents[optionLoc] = {Updater = function()
         dropdown:UpdateText()
@@ -1338,9 +1413,12 @@ function CreateStyleOverrideSlider(text, tooltip, optionLoc, min, max)
     end)
     slider:SetPoint("LEFT", checkbox, "RIGHT", 5, 0)
     slider:ApplyTooltip(tooltip)
+    local styleText = CreateLabel(StyleOverrideContainer, "")
+        :SetPoint("LEFT", checkbox, "RIGHT", 8, 0)
     local function Checkbox_OnClick()
         local value = GetStyleOverride(GetSelectedStyleOverride(), optionLoc)
         if checkbox:GetChecked() then
+            styleText:Hide()
             slider:Show()
             if value == nil then
                 value = GetStyleOverride(PuppeteerSettings.GetStyleProfile(CurrentStyleOverride), optionLoc)
@@ -1350,6 +1428,9 @@ function CreateStyleOverrideSlider(text, tooltip, optionLoc, min, max)
         else
             slider:Hide()
             SetStyleOverride(GetSelectedStyleOverride(), optionLoc, nil)
+            local styleValue = GetStyleOverride(PuppeteerSettings.GetStyleProfile(CurrentStyleOverride), optionLoc)
+            styleText:SetText(colorize("Style: "..tostring(styleValue).."  (tick to change)", 0.62, 0.64, 0.68))
+            styleText:Show()
         end
     end
     checkbox:SetScript("OnClick", Checkbox_OnClick)

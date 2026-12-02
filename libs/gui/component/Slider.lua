@@ -7,6 +7,25 @@ function PTGuiSlider:New()
     local obj = setmetatable({}, self)
     local frame = CreateFrame("Slider", self:GenerateName(), nil, "OptionsSliderTemplate")
     obj:SetHandle(frame)
+
+    -- Flat look
+    frame:SetBackdrop(nil)
+    local track = frame:CreateTexture(nil, "BACKGROUND")
+    track:SetHeight(4)
+    track:SetPoint("LEFT", frame, "LEFT", 2, 0)
+    track:SetPoint("RIGHT", frame, "RIGHT", -2, 0)
+    track:SetTexture(0.2, 0.22, 0.27, 1)
+    local thumb = _G[frame:GetName().."Thumb"]
+    if thumb then
+        thumb:SetTexture(0.88, 0.64, 0.24, 1)
+        thumb:SetWidth(8)
+        thumb:SetHeight(14)
+    end
+    for _, part in ipairs({"Text", "Low", "High"}) do
+        local fontString = _G[frame:GetName()..part]
+        fontString:SetFont("Fonts\\ARIALN.TTF", 11, "")
+        fontString:SetTextColor(0.62, 0.64, 0.68)
+    end
     return obj
 end
 
