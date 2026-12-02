@@ -421,6 +421,22 @@ getfenv(0).SlashCmdList["PTBUFFS"] = function()
         return
     end
     out("Target: "..tostring(UnitName("target")).."  Nampower GetSpellRecField: "..tostring(GetSpellRecField ~= nil))
+    -- Compare the game's UnitBuff with the copy Puppeteer uses, to see where buffs get lost
+    local globalUnitBuff = getfenv(0).UnitBuff
+    local proxyUnitBuff = PTUnitProxy and PTUnitProxy.UnitBuff
+    local function describe(func, unit)
+        if not func then
+            return "missing"
+        end
+        local ok, texture, stacks, id = pcall(func, unit, 1)
+        if not ok then
+            return "error: "..tostring(texture)
+        end
+        return tostring(texture).." / "..tostring(stacks).." / "..tostring(id)
+    end
+    out("Game UnitBuff(target, 1): "..describe(globalUnitBuff, "target"))
+    out("Puppeteer UnitBuff(target, 1): "..describe(proxyUnitBuff, "target"))
+    out("Game UnitBuff(player, 1): "..describe(globalUnitBuff, "player"))
     local count = 0
     for index = 1, 32 do
         local texture, stacks, id = UnitBuff("target", index)
