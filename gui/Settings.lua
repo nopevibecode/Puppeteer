@@ -1215,6 +1215,7 @@ function CreateTab_Customize()
     layout:offset(-65, 0):layoutComponent(overrideInfo)
     layout:offset(65, 0)
     StyleOverrideInfo = overrideInfo
+    SetSelectedStyleOverride(FrameDropdown:GetText()) -- Settings created below read the selected group right away
 
     local resetButton = PTGuiLib.Get("button", container)
         :SetPoint("TOPLEFT", container, "TOPLEFT", 95, -150)
@@ -1362,6 +1363,9 @@ end
 
 -- The settings being edited belong to a frame group (CurrentStyleOverride holds its name)
 function GetSelectedStyleOverride()
+    if not CurrentStyleOverride then
+        CurrentStyleOverride = (FrameDropdown and FrameDropdown:GetText()) or "Party"
+    end
     if not PTOptions.FrameOverrides[CurrentStyleOverride] then
         PTOptions.FrameOverrides[CurrentStyleOverride] = {}
     end
