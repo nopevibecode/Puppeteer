@@ -136,9 +136,12 @@ local defaultTextures = {
 -- Flat look: the Blizzard parts become invisible (their layout is kept) and the frame draws a flat box.
 -- The box lines up with the frame in both shadow modes.
 local FLAT_PARTS = {"Left", "Middle", "Right", "ButtonNormalTexture", "ButtonPushedTexture", "ButtonDisabledTexture"}
+local flatDropdowns = {} -- Key: Frame name of a flat Puppeteer dropdown | Value: true
+
 function PTGuiDropdown:ApplyFlatStyle()
     local frame = self:GetHandle()
     local name = frame:GetName()
+    flatDropdowns[name] = true
     for _, part in ipairs(FLAT_PARTS) do
         _G[name..part]:SetAlpha(0)
     end
@@ -163,6 +166,7 @@ end
 
 function PTGuiDropdown:RemoveFlatStyle()
     local frame = self:GetHandle()
+    flatDropdowns[frame:GetName()] = nil
     frame:SetBackdrop(nil)
     local button = _G[frame:GetName().."Button"]
     if button.flatChevron then
@@ -383,3 +387,98 @@ function PTGuiDropdown:SetToggleState(shown, anchor, xOffset, yOffset)
 end
 
 PTGuiLib.RegisterComponent(PTGuiDropdown)
+
+-- The list that opens under a dropdown (DropDownList1, 2...) is shared by every addon. It's drawn flat while one of
+-- Puppeteer's dropdowns opened it, and put back exactly as it was for any other menu.
+local LIST_FONT = "Fonts\\ARIALN.TTF"
+local FLAT_LIST_BACKDROP = {bgFile = "Interface\\Buttons\\WHITE8X8", edgeFile = "Interface\\Buttons\\WHITE8X8",
+    edgeSize = 1, insets = {left = 1, right = 1, top = 1, bottom = 1}}
+local DEFAULT_LIST_BACKDROP = {bgFile = "Interface\\DialogFrame\\UI-DialogBox-Background",
+    edgeFile = "Interface\\DialogFrame\\UI-DialogBox-Border", tile = true, tileSize = 32, edgeSize = 32,
+    insets = {left = 11, right = 12, top = 12, bottom = 11}}
+local originals = {} -- Key: Region | Value: What it looked like before it was made flat
+local listsAreFlat = false
+
+local function RememberText(fontString)
+    if fontString and not originals[fontString] then
+        local font, size, flags = fontString:GetFont()
+        originals[fontString] = {font = font, size = size, flags = flags}
+    end
+end
+
+local function RememberTexture(texture)
+    if texture and not originals[texture] then
+        local width, height = texture:GetWidth(), texture:GetHeight()
+        originals[texture] = {path = texture:GetTexture(),
+            width = (width and width > 0) and width or 24, height = (height and height > 0) and height or 24}
+    end
+end
+
+local function StyleDropdownLists(flat)
+    if not flat and not listsAreFlat then
+        return
+    end
+    listsAreFlat = flat
+    for level = 1, (UIDROPDOWNMENU_MAXLEVELS or 2) do
+        local listName = "DropDownList"..level
+        local backdrop = _G[listName.."Backdrop"]
+        if backdrop then
+            if flat then
+                backdrop:SetBackdrop(FLAT_LIST_BACKDROP)
+                backdrop:SetBackdropColor(0.09, 0.1, 0.125, 1)
+                backdrop:SetBackdropBorderColor(0.25, 0.27, 0.32, 1)
+            else
+                backdrop:SetBackdrop(DEFAULT_LIST_BACKDROP)
+                backdrop:SetBackdropColor(1, 1, 1, 1)
+                backdrop:SetBackdropBorderColor(1, 1, 1, 1)
+            end
+        end
+        for i = 1, (UIDROPDOWNMENU_MAXBUTTONS or 32) do
+            local buttonName = listName.."Button"..i
+            local text = _G[buttonName.."NormalText"]
+            local check = _G[buttonName.."Check"]
+            local highlight = _G[buttonName.."Highlight"]
+            if flat then
+                RememberText(text)
+                RememberTexture(check)
+                RememberTexture(highlight)
+                if text then
+                    text:SetFont(LIST_FONT, 13, "")
+                end
+                if check then
+                    check:SetTexture(0.88, 0.64, 0.24, 1)
+                    check:SetWidth(6)
+                    check:SetHeight(6)
+                end
+                if highlight then
+                    highlight:SetTexture(1, 1, 1, 0.08)
+                end
+            else
+                local original = originals[text]
+                if original and original.font then
+                    text:SetFont(original.font, original.size, original.flags)
+                end
+                original = originals[check]
+                if original then
+                    check:SetTexture(original.path)
+                    check:SetWidth(original.width)
+                    check:SetHeight(original.height)
+                end
+                original = originals[highlight]
+                if original then
+                    highlight:SetTexture(original.path)
+                end
+            end
+        end
+    end
+end
+
+local originalToggleDropDownMenu = ToggleDropDownMenu
+ToggleDropDownMenu = function(a1, a2, a3, a4, a5, a6, a7, a8)
+    originalToggleDropDownMenu(a1, a2, a3, a4, a5, a6, a7, a8)
+    local openMenu = UIDROPDOWNMENU_OPEN_MENU
+    if type(openMenu) == "table" and openMenu.GetName then
+        openMenu = openMenu:GetName()
+    end
+    StyleDropdownLists(openMenu ~= nil and flatDropdowns[openMenu] == true)
+end

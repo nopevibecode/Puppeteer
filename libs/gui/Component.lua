@@ -340,12 +340,17 @@ local function ShowTooltip(attachTo, texts)
 
     for i, text in ipairs(texts) do
         if i ~= 1 then
-            text = PTUtil.Colorize(text, 1.0, 0.88, 0.3)
+            text = PTUtil.Colorize(text, 0.74, 0.76, 0.8)
         end
-        infoTooltip:AddLine(text)
-        _G["PTGuiInfoTooltipTextLeft"..i]:SetFont("Fonts\\FRIZQT__.TTF", i == 1 and 14 or 12, "OUTLINE")
+        infoTooltip:AddLine(text, 1, 1, 1, 1)
+        _G["PTGuiInfoTooltipTextLeft"..i]:SetFont("Fonts\\ARIALN.TTF", i == 1 and 14 or 13, "")
     end
-    
+
+    -- Flat look, set on each show since the tooltip template resets its colors
+    infoTooltip:SetBackdrop({bgFile = "Interface\\Buttons\\WHITE8X8", edgeFile = "Interface\\Buttons\\WHITE8X8",
+        edgeSize = 1, insets = {left = 1, right = 1, top = 1, bottom = 1}})
+    infoTooltip:SetBackdropColor(0.09, 0.1, 0.125, 0.97)
+    infoTooltip:SetBackdropBorderColor(0.25, 0.27, 0.32, 1)
     infoTooltip:Show()
 end
 
