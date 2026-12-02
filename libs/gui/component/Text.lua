@@ -7,7 +7,8 @@ function PTGuiText:New()
     local container = PTGuiLib.Get("container")
     obj:AddComponent("container", container)
     obj:SetHandle(container:GetHandle():CreateFontString(nil, "MEDIUM", "GameFontNormal"))
-    obj:SetFont("Fonts\\FRIZQT__.TTF", 12)
+    obj:SetFont("Fonts\\ARIALN.TTF", 13)
+    obj:SetTextColor(0.88, 0.89, 0.92)
     container:GetHandle():SetAllPoints(obj:GetHandle())
     return obj
 end
@@ -20,11 +21,11 @@ function PTGuiText:OnDispose()
     self.super.OnDispose(self)
 
     self:SetText("")
-    self:SetFont("Fonts\\FRIZQT__.TTF", 12)
+    self:SetFont("Fonts\\ARIALN.TTF", 13)
     self:SetJustifyH("CENTER")
     self:SetJustifyV("MIDDLE")
     self:SetNonSpaceWrap(false)
-    self:SetTextColor(1, 0.82, 0)
+    self:SetTextColor(0.88, 0.89, 0.92)
 end
 
 function PTGuiText:GetContainer()

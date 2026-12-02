@@ -86,6 +86,16 @@ function PTGuiButton:SetupTextures()
 
     button.textures = {topLeft, topMid, topRight, botLeft, botMid, botRight, midLeft, center, midRight}
 
+    -- Flat look: the slices become one solid fill, with a 1 px border and white text
+    button:SetBackdrop({edgeFile = "Interface\\Buttons\\WHITE8X8", edgeSize = 1})
+    button:SetBackdropBorderColor(0.25, 0.27, 0.32, 1)
+    self.HighlightTexture:SetTexture(1, 1, 1, 0.06)
+    self.HighlightTexture:SetTexCoord(0, 1, 0, 1)
+    self.HighlightTexture:SetAllPoints(button)
+    if button.SetTextFontObject then
+        button:SetTextFontObject(GameFontHighlight)
+    end
+
     button:SetScript("OnMouseDown", function()
         if button:IsEnabled() == 1 then
             self:SetTexture("PUSHED")
@@ -112,14 +122,14 @@ function PTGuiButton:SetupTextures()
     self:SetTexture("NORMAL")
 end
 
-local buttonTextures = {["NORMAL"] = "Interface\\Buttons\\UI-Panel-Button-Up",
-    ["PUSHED"] = "Interface\\Buttons\\UI-Panel-Button-Down",
-    ["DISABLED"] = "Interface\\Buttons\\UI-Panel-Button-Disabled"
+local buttonColors = {["NORMAL"] = {0.16, 0.18, 0.22, 1},
+    ["PUSHED"] = {0.11, 0.12, 0.15, 1},
+    ["DISABLED"] = {0.12, 0.13, 0.15, 0.6}
 }
 function PTGuiButton:SetTexture(type) -- "NORMAL", "PUSHED", "DISABLED"
-    local texLoc = buttonTextures[type]
+    local color = buttonColors[type]
     for _, tex in ipairs(self:GetHandle().textures) do
-        tex:SetTexture(texLoc)
+        tex:SetTexture(color[1], color[2], color[3], color[4])
     end
 end
 
@@ -132,7 +142,7 @@ function PTGuiButton:SetUseDefaultTextures(useDefault)
         self.NormalTexture:SetTexture(nil)
         self.PushedTexture:SetTexture(nil)
         self.DisabledTexture:SetTexture(nil)
-        self.HighlightTexture:SetTexture("Interface\\Buttons\\UI-Panel-Button-Highlight")
+        self.HighlightTexture:SetTexture(1, 1, 1, 0.06)
         self.UsingDefaultTextures = nil
     elseif useDefault then
         local button = self:GetHandle()

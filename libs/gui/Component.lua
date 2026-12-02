@@ -253,40 +253,22 @@ PTGuiComponent.BACKGROUND_DIALOG = 2
 function PTGuiComponent:SetSimpleBackground(type, diff)
     type = type or PTGuiComponent.BACKGROUND_TOOLTIP
     local background
+    -- Flat look: a solid fill with a 1 px border
     if type == PTGuiComponent.BACKGROUND_TOOLTIP then
         background = {
-            frameBackdrop = {
-                bgFile = "Interface\\Tooltips\\UI-Tooltip-Background",
-                edgeSize = 11,
-                tile = true
-            },
-            frameBackdropColor = {0.09, 0.09, 0.19},
-            frameBorderColor = nil,
-            borderBackdrop = {
-                edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border",
-                edgeSize = 11,
-                tileSize = 11,
-                tile = true
-            },
-            borderBackdropColor = nil,
-            borderBorderColor = {0.8, 0.8, 0.8},
-            borderPadding = 2
+            frameBackdrop = {bgFile = "Interface\\Buttons\\WHITE8X8"},
+            frameBackdropColor = {0.098, 0.11, 0.137, 1},
+            borderBackdrop = {edgeFile = "Interface\\Buttons\\WHITE8X8", edgeSize = 1},
+            borderBorderColor = {0.15, 0.165, 0.2, 1},
+            borderPadding = 0
         }
     elseif type == PTGuiComponent.BACKGROUND_DIALOG then
         background = {
-            frameBackdrop = {
-                bgFile = "Interface\\DialogFrame\\UI-DialogBox-Background",
-                edgeSize = 32,
-                tile = true,
-                tileSize = 32
-            },
-            borderBackdrop = {
-                edgeFile = "Interface\\DialogFrame\\UI-DialogBox-Border", 
-                edgeSize = 32,
-                tile = true,
-                tileSize = 32
-            },
-            borderPadding = 11
+            frameBackdrop = {bgFile = "Interface\\Buttons\\WHITE8X8"},
+            frameBackdropColor = {0.071, 0.078, 0.098, 0.97},
+            borderBackdrop = {edgeFile = "Interface\\Buttons\\WHITE8X8", edgeSize = 1},
+            borderBorderColor = {0.2, 0.22, 0.27, 1},
+            borderPadding = 0
         }
     end
     if diff then

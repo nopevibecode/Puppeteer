@@ -6,13 +6,224 @@ local compost = AceLibrary("Compost-2.0")
 local GetOption = PuppeteerSettings.GetOption
 local SetOption = PuppeteerSettings.SetOption
 
-TabFrame = PTGuiLib.Get("tab_frame"):Hide()
+-- Settings window: a flat dark frame with a sidebar of sections. It keeps the tab API (CreateTab, GetTab,
+-- GetTabContainer, GetSelectedTab, SetSelectedTab) so the section builders and the rest of the addon work unchanged.
+local THEME = {
+    window = {0.071, 0.078, 0.098, 0.97},
+    sidebar = {0.09, 0.102, 0.125, 1},
+    line = {0.15, 0.165, 0.2, 1},
+    hover = {0.13, 0.145, 0.18, 1},
+    selected = {0.15, 0.165, 0.2, 1},
+    text = {0.9, 0.9, 0.92},
+    muted = {0.62, 0.64, 0.68},
+    accent = {0.88, 0.64, 0.24, 1}
+}
+local SIDEBAR_FONT = "Fonts\\ARIALN.TTF"
+
+PTGuiSidebarFrame = PTGuiTabComponent:Extend("sidebar_frame")
+PTGuiSidebarFrame.SidebarWidth = 150
+PTGuiSidebarFrame.HeaderHeight = 40
+
+function PTGuiSidebarFrame:New()
+    local obj = PTGuiTabComponent.New(self)
+    local frame = obj:GetHandle()
+    obj.selectedIndex = 0
+    frame:SetToplevel(true)
+    frame:EnableMouse(true)
+    frame:SetMovable(true)
+    frame:SetScript("OnMouseDown", function()
+        if arg1 == "LeftButton" then
+            frame:StartMoving()
+        end
+    end)
+    frame:SetScript("OnMouseUp", function()
+        if arg1 == "LeftButton" then
+            frame:StopMovingOrSizing()
+        end
+    end)
+    frame:SetBackdrop({bgFile = "Interface\\Buttons\\WHITE8X8", edgeFile = "Interface\\Buttons\\WHITE8X8", edgeSize = 1})
+    frame:SetBackdropColor(unpack(THEME.window))
+    frame:SetBackdropBorderColor(unpack(THEME.line))
+
+    local sidebar = CreateFrame("Frame", nil, frame)
+    sidebar:SetPoint("TOPLEFT", frame, "TOPLEFT", 1, -1)
+    sidebar:SetPoint("BOTTOMLEFT", frame, "BOTTOMLEFT", 1, 1)
+    sidebar:SetWidth(self.SidebarWidth)
+    local sidebarBg = sidebar:CreateTexture(nil, "BACKGROUND")
+    sidebarBg:SetAllPoints(sidebar)
+    sidebarBg:SetTexture(unpack(THEME.sidebar))
+    local sidebarLine = sidebar:CreateTexture(nil, "BORDER")
+    sidebarLine:SetWidth(1)
+    sidebarLine:SetPoint("TOPRIGHT", sidebar, "TOPRIGHT", 0, 0)
+    sidebarLine:SetPoint("BOTTOMRIGHT", sidebar, "BOTTOMRIGHT", 0, 0)
+    sidebarLine:SetTexture(unpack(THEME.line))
+    obj.sidebar = sidebar
+
+    local logo = sidebar:CreateTexture(nil, "ARTWORK")
+    logo:SetWidth(20)
+    logo:SetHeight(20)
+    logo:SetPoint("TOPLEFT", sidebar, "TOPLEFT", 14, -12)
+    logo:SetTexture(unpack(THEME.accent))
+    local logoText = sidebar:CreateFontString(nil, "OVERLAY")
+    logoText:SetFont(SIDEBAR_FONT, 13, "")
+    logoText:SetPoint("CENTER", logo, "CENTER", 0, 0)
+    logoText:SetTextColor(0.1, 0.08, 0.02)
+    logoText:SetText("P")
+    local brand = sidebar:CreateFontString(nil, "OVERLAY")
+    brand:SetFont(SIDEBAR_FONT, 15, "")
+    brand:SetPoint("LEFT", logo, "RIGHT", 8, 0)
+    brand:SetTextColor(unpack(THEME.text))
+    brand:SetText("Puppeteer")
+    local version = sidebar:CreateFontString(nil, "OVERLAY")
+    version:SetFont(SIDEBAR_FONT, 11, "")
+    version:SetPoint("BOTTOMLEFT", sidebar, "BOTTOMLEFT", 14, 10)
+    version:SetTextColor(unpack(THEME.muted))
+    obj.versionText = version
+
+    local headerTitle = frame:CreateFontString(nil, "OVERLAY")
+    headerTitle:SetFont(SIDEBAR_FONT, 16, "")
+    headerTitle:SetPoint("TOPLEFT", frame, "TOPLEFT", self.SidebarWidth + 18, -12)
+    headerTitle:SetTextColor(unpack(THEME.text))
+    obj.headerTitle = headerTitle
+    local headerLine = frame:CreateTexture(nil, "BORDER")
+    headerLine:SetHeight(1)
+    headerLine:SetPoint("TOPLEFT", frame, "TOPLEFT", self.SidebarWidth + 1, -self.HeaderHeight)
+    headerLine:SetPoint("TOPRIGHT", frame, "TOPRIGHT", -1, -self.HeaderHeight)
+    headerLine:SetTexture(unpack(THEME.line))
+
+    local close = CreateFrame("Button", nil, frame)
+    close:SetWidth(26)
+    close:SetHeight(26)
+    close:SetPoint("TOPRIGHT", frame, "TOPRIGHT", -8, -7)
+    close:SetBackdrop({edgeFile = "Interface\\Buttons\\WHITE8X8", edgeSize = 1})
+    close:SetBackdropBorderColor(unpack(THEME.line))
+    local closeText = close:CreateFontString(nil, "OVERLAY")
+    closeText:SetFont(SIDEBAR_FONT, 14, "")
+    closeText:SetPoint("CENTER", close, "CENTER", 0, 1)
+    closeText:SetTextColor(unpack(THEME.muted))
+    closeText:SetText("x")
+    close:SetScript("OnEnter", function() closeText:SetTextColor(unpack(THEME.text)) end)
+    close:SetScript("OnLeave", function() closeText:SetTextColor(unpack(THEME.muted)) end)
+    close:SetScript("OnClick", function() frame:Hide() end)
+    return obj
+end
+
+function PTGuiSidebarFrame:AnchorPage(page)
+    local handle = self:GetHandle()
+    page:SetPoint("TOPLEFT", handle, "TOPLEFT", self.SidebarWidth + 1, -self.HeaderHeight - 1)
+    page:SetPoint("BOTTOMRIGHT", handle, "BOTTOMRIGHT", -1, 1)
+end
+
+function PTGuiSidebarFrame:CreateTab(name, useScrollFrame)
+    local index = self:GetTabCount() + 1
+    local handle = self:GetHandle()
+    local container
+    local scrollFrame
+    if not useScrollFrame then
+        container = PTGuiContainer:New("$parentPage"..index, handle)
+        self:AnchorPage(container)
+        container:Hide()
+    else
+        scrollFrame = PTGuiLib.Get("scroll_frame", handle)
+        self:AnchorPage(scrollFrame)
+        scrollFrame:Hide()
+        container = scrollFrame:GetComponent("content")
+    end
+    self:AddComponent("Page"..index, container)
+    self:SetPrimary()
+
+    local button = CreateFrame("Button", nil, self.sidebar)
+    button:SetHeight(26)
+    button:SetPoint("TOPLEFT", self.sidebar, "TOPLEFT", 8, -44 - (index - 1) * 28)
+    button:SetPoint("RIGHT", self.sidebar, "RIGHT", -8, 0)
+    local background = button:CreateTexture(nil, "BACKGROUND")
+    background:SetAllPoints(button)
+    background:Hide()
+    local mark = button:CreateTexture(nil, "ARTWORK")
+    mark:SetWidth(2)
+    mark:SetPoint("TOPLEFT", button, "TOPLEFT", 0, 0)
+    mark:SetPoint("BOTTOMLEFT", button, "BOTTOMLEFT", 0, 0)
+    mark:SetTexture(unpack(THEME.accent))
+    mark:Hide()
+    local text = button:CreateFontString(nil, "OVERLAY")
+    text:SetFont(SIDEBAR_FONT, 13, "")
+    text:SetPoint("LEFT", button, "LEFT", 12, 0)
+    text:SetTextColor(unpack(THEME.muted))
+    text:SetText(name)
+
+    local tabInfo = {tab = button, container = container, scrollFrame = scrollFrame, root = scrollFrame or container,
+        name = name, background = background, mark = mark, text = text}
+    button:SetScript("OnEnter", function()
+        if self.selectedIndex ~= index then
+            background:SetTexture(unpack(THEME.hover))
+            background:Show()
+        end
+    end)
+    button:SetScript("OnLeave", function()
+        if self.selectedIndex ~= index then
+            background:Hide()
+        end
+    end)
+    button:SetScript("OnClick", function()
+        if self.selectedIndex ~= index then
+            self:SetSelectedTab(index)
+            PlaySound("igMainMenuOptionCheckBoxOn")
+        end
+    end)
+    table.insert(self.Tabs, tabInfo)
+    if index == 1 then
+        self:SetSelectedTab(1)
+    end
+    return container, scrollFrame
+end
+
+function PTGuiSidebarFrame:SetSelectedTab(index)
+    self.selectedIndex = index
+    for i, tab in ipairs(self.Tabs) do
+        if i == index then
+            tab.root:Show()
+            tab.background:SetTexture(unpack(THEME.selected))
+            tab.background:Show()
+            tab.mark:Show()
+            tab.text:SetTextColor(1, 1, 1)
+            self.headerTitle:SetText(tab.name)
+        else
+            tab.root:Hide()
+            tab.background:Hide()
+            tab.mark:Hide()
+            tab.text:SetTextColor(unpack(THEME.muted))
+        end
+    end
+end
+
+function PTGuiSidebarFrame:GetSelectedTab()
+    return self:GetTabContainer(self.selectedIndex)
+end
+
+function PTGuiSidebarFrame:UpdateTabCount() end
+function PTGuiSidebarFrame:PositionTabs() end
+function PTGuiSidebarFrame:PlayTabSound() end
+
+-- Allows the frame to be closed with escape
+function PTGuiSidebarFrame:SetSpecial()
+    table.insert(UISpecialFrames, self:GetName())
+    return self
+end
+
+PTGuiLib.RegisterComponent(PTGuiSidebarFrame)
+
+TabFrame = PTGuiLib.Get("sidebar_frame"):Hide()
+
+-- Lets the old sub-tab builders (which call panel:CreateTab) fill a sidebar section instead
+local function Section(name)
+    return {CreateTab = function(_, _, useScrollFrame) return TabFrame:CreateTab(name, useScrollFrame) end}
+end
 
 function Init()
     TabFrame:SetPoint("CENTER")
-        :SetSize(425, 475)
-        :SetSimpleBackground(PTGuiComponent.BACKGROUND_DIALOG)
+        :SetSize(700, 540)
         :SetSpecial()
+    TabFrame.versionText:SetText("v"..(Puppeteer.VERSION or ""))
     
     local origHide = TabFrame:GetHandle().Hide
     TabFrame:GetHandle().Hide = function(self)
@@ -28,20 +239,16 @@ function Init()
         TabFrame:Show()
     end
 
-    local title = PTGuiLib.Get("title", TabFrame)
-    title:SetPoint("TOP", TabFrame, "TOP", 0, 22)
-    title:SetHeight(38)
-    title:SetWidth(170)
-    title:SetText("Puppeteer Settings")
-
-    local closeButton = CreateFrame("Button", nil, TabFrame:GetHandle(), "UIPanelCloseButton")
-    closeButton:SetPoint("TOPRIGHT", TabFrame:GetHandle(), "TOPRIGHT", 0, 0)
-    closeButton:SetScript("OnClick", function() TabFrame:Hide() end)
-
-    CreateTab_Bindings()
-    CreateTab_Options()
+    CreateTab_Options_Other(Section("General"))
     CreateTab_Customize()
+    CreateTab_Bindings()
+    CreateTab_Options_Casting(Section("Casting"))
+    CreateTab_EnemyPvP()
+    CreateTab_Options_SpellsTooltip(Section("Spell Tooltip"))
+    CreateTab_Options_Advanced(Section("Advanced"))
+    CreateTab_Options_Mods(Section("Mods"))
     CreateTab_About()
+    TabFrame:SetSelectedTab(1)
 end
 
 OverlayStack = {}
@@ -398,21 +605,6 @@ function UpdateUnsavedChanges()
     end
 end
 
-function CreateTab_Options()
-    local container = TabFrame:CreateTab("Options")
-
-    local tabPanel = PTGuiLib.Get("tab_panel", container)
-    tabPanel:SetPoint("TOPLEFT", container, "TOPLEFT", 5, -28 - 50)
-    tabPanel:SetPoint("BOTTOMRIGHT", container, "BOTTOMRIGHT", -5, 5)
-    tabPanel:SetSimpleBackground()
-    container.TabPanel = tabPanel
-
-    CreateTab_Options_Casting(tabPanel)
-    CreateTab_Options_SpellsTooltip(tabPanel)
-    CreateTab_Options_Other(tabPanel)
-    CreateTab_Options_Advanced(tabPanel)
-    CreateTab_Options_Mods(tabPanel)
-end
 
 function CreateTab_Options_Casting(panel)
     local container = panel:CreateTab("Casting")
@@ -523,6 +715,29 @@ function CreateTab_Options_Other(panel)
             "This functionality was tested for 1.18.0 and may break in future updates"}, "LFTAutoRole",
             function() Puppeteer.SetLFTAutoRoleEnabled(PTOptions.LFTAutoRole) end)
 
+end
+
+function CreateTab_EnemyPvP()
+    local container = TabFrame:CreateTab("Enemy & PvP")
+    local layout = NewLabeledColumnLayout(container, {190, 260, 340}, -20, 10)
+    local factory = NewComponentFactory(container, layout)
+    container.factory = factory
+
+    factory:checkbox("Enemy Frames", {"Show a frame group with enemies", "Requires SuperWoW and UnitXP SP3",
+        "Enabled Per-Character"}, "Experiments.Enemy",
+        function()
+            Puppeteer.SetEnemyTrackingEnabled(PuppeteerSettings.IsExperimentEnabled("Enemy"))
+            Puppeteer.CheckGroup()
+        end)
+    factory:checkbox("PvP Tracking", {"List hostile players within 60 yards, in or out of combat, instead of "..
+        "in-combat enemies", "Pets and NPCs are not listed", "Enabled Per-Character"}, "Experiments.EnemyPvP",
+        function()
+            Puppeteer.SetEnemyTrackingEnabled(false)
+            Puppeteer.SetEnemyTrackingEnabled(PuppeteerSettings.IsExperimentEnabled("Enemy"))
+        end)
+    factory:checkbox("Always Show", {"Keep the Enemy frame group visible even when empty, ignoring Hide While Solo",
+        "Enabled Per-Character"}, "Experiments.EnemyAlwaysShow", function() Puppeteer.CheckGroup() end)
+
     -- Range windows for styles that sort units by Distance (saved per character)
     local rangeTooltip = {"Limits in yards splitting units sorted by Distance into windows, "..
         "e.g. 8, 25, 45 gives 0-8, 8-25, 25-45 and 45+", "Up to 5 limits, 60 yds max. Press Enter to apply", 
@@ -551,6 +766,29 @@ function CreateTab_Options_Other(panel)
         function() Puppeteer.UpdateUnitFrameGroups() end)
     factory:checkbox("Hide Info In Last Window", {"Hide the cast bar and target of units past the last range window"},
         "HideInfoInLastWindow")
+
+    -- SuperWoW's nameplate range: enemy players are mostly found through their nameplates
+    local nameplateOk, nameplateRange = pcall(GetCVar, "NameplateRange")
+    if nameplateOk and nameplateRange then
+        local nameplateTooltip = {"How far away nameplates are shown (SuperWoW setting, 10 to 80 yards)",
+            "Enemy players are mostly found through their nameplates, so 60 matches the tracking range",
+            "Saved by the game for all characters"}
+        local slider = CreateLabeledSlider(container, "Nameplate Range", nameplateTooltip)
+        slider:SetMinMaxValues(10, 80)
+        slider:SetValue(tonumber(nameplateRange) or 40)
+        slider:GetSlider():SetNumberedText()
+        local script = slider:GetSlider():GetScript("OnValueChanged")
+        slider:GetSlider():SetScript("OnValueChanged", function(self)
+            script()
+            SetCVar("NameplateRange", math.floor(self:GetValue() + 0.5))
+        end)
+        factory:doLayout(slider)
+    end
+
+    local note = CreateLabel(container, "Cast bar, target, buffs and debuffs on enemy frames are style options: "..
+            "Frames, choose the Enemy group, then Style Overrides.")
+        :SetWidth(360)
+        :SetPoint("BOTTOM", container, "BOTTOM", 0, 20)
 end
 
 function CreateTab_Options_Advanced(panel)
@@ -571,14 +809,6 @@ function CreateTab_Options_Advanced(panel)
     factory:checkbox("(TWoW)\nAuto Role", {"If enabled, the Role Action menu shows auto role detection options", "Enabled Account-Wide"}, 
         "Global.Experiments.AutoRole",
         Puppeteer.InitRoleDropdown)
-    factory:checkbox("(SuperWoW & UnitXP)\nEnemy Frames", 
-        {"If enabled, you will see an additional frame group with in-combat enemies", "Requires SuperWoW and UnitXP SP3", 
-        "Enabled Per-Character"},
-        "Experiments.Enemy",
-        function()
-            Puppeteer.SetEnemyTrackingEnabled(PuppeteerSettings.IsExperimentEnabled("Enemy"))
-            Puppeteer.CheckGroup()
-        end)
     factory:checkbox("(SuperWoW)\nCast Icons", {"If enabled, you will see incoming casts over unit frames", 
             "This feature is highly subject to changes", "Requires SuperWoW!", "Enabled Per-Character"},
         "Experiments.CastIcons",
@@ -587,23 +817,8 @@ function CreateTab_Options_Advanced(panel)
                 PTHealPredict.RemoveAllCastIcons()
             end
         end)
-    factory:checkbox("(Enemy Frames)\nPvP Tracking", {"If enabled, the Enemy frames list hostile players within 60 yards, "..
-            "in or out of combat, instead of in-combat enemies", "Pets and NPCs are not listed",
-            "Enemy nameplates (V) help find players who aren't casting or fighting", "Enabled Per-Character"},
-        "Experiments.EnemyPvP",
-        function()
-            Puppeteer.SetEnemyTrackingEnabled(false)
-            Puppeteer.SetEnemyTrackingEnabled(PuppeteerSettings.IsExperimentEnabled("Enemy"))
-        end)
-    factory:checkbox("(Enemy Frames)\nAlways Show", {"If enabled, the Enemy frame group stays visible even when empty "..
-            "and ignores Hide While Solo", "Enabled Per-Character"},
-        "Experiments.EnemyAlwaysShow",
-        function()
-            Puppeteer.CheckGroup()
-        end)
-
     local scriptsLabel = CreateLabel(container, "Load & Postload Scripts")
-        :SetPoint("TOP", container, "TOP", 0, -230)
+        :SetPoint("TOP", container, "TOP", 0, -160)
         :SetFontSize(14)
 
     local loadScriptInfo = CreateLabel(container, "The Load Script runs after profiles are initialized, but before UIs are created, "..
@@ -800,7 +1015,7 @@ function CreateTab_Options_Mods(panel)
 end
 
 function CreateTab_Customize()
-    local container = TabFrame:CreateTab("Customize")
+    local container = TabFrame:CreateTab("Frames")
 
     local frameStyleContainer = PTGuiLib.Get("container", container)
         :SetSimpleBackground()
